@@ -55,7 +55,7 @@ jobs:
           for variant in baseline reference; do
             args=()
             if test "$variant" = reference; then args=(--reference results/reference.png --reference-scale .45); fi
-            /usr/bin/time -v -o "results/$variant.time" python style_test.py --source output --camera reverse --destination "results/$variant" --device cpu --control-mode dual --depth-scale .85 --edge-scale .65 --prompt-profile stage --width 512 --steps 10 "${args[@]}"
+            /usr/bin/time -v -o "results/$variant.time" python style_test.py --source output --camera reverse --destination "results/$variant" --device cpu --reference-pilot --control-mode dual --depth-scale .85 --edge-scale .65 --prompt-profile stage --width 512 --steps 10 "${args[@]}"
             python style_review.py --source output --camera reverse --candidate "results/$variant/reverse/candidate.png" --destination "results/review-$variant"
           done
       - name: Assemble comparison
@@ -73,7 +73,7 @@ jobs:
               if f.exists(): sheet.paste(Image.open(f).convert("RGB").resize((512,288)),(x,y+16))
           sheet.save(p/"comparison.jpg")
           a,b=[json.loads((p/v/"reverse/recipe.json").read_text()) for v in ("baseline","reference")]
-          for k in ("models","seed","resolution","steps","control_scales","source_sha256","prompt","negative_prompt"): assert a[k]==b[k],k
+          for k in ("models","seed","resolution","steps","control_scales","source_sha256","prompt","negative_prompt","attention_mode"): assert a[k]==b[k],k
           assert a["reference"] is None and b["reference"]["scale"]==.45
           assert a["status"]==b["status"]=="candidate_requires_review"
           PY
