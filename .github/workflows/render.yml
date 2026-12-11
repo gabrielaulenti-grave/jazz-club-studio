@@ -15,9 +15,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Blender
-        run: sudo apt-get update && sudo apt-get install -y blender xvfb libgl1-mesa-dri
+        run: sudo apt-get update && sudo apt-get install -y blender xvfb libgl1-mesa-dri python3-numpy
       - name: Build and render
-        run: xvfb-run -a blender -b --factory-startup --python-exit-code 1 --python build.py
+        run: PYTHONPATH=/usr/lib/python3/dist-packages xvfb-run -a blender -b --factory-startup --python-exit-code 1 --python build.py
       - name: Verify outputs
         run: |
           test -s output/club.blend
