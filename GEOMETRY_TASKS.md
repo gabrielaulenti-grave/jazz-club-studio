@@ -45,8 +45,15 @@ Baseline: physical material preview #2 (48854428963), geometry v0.7, material li
 - [x] Implement reusable cue presets and evaluated-light independence/blackout checks.
 - [x] Replace broad ambient washes with controlled ceiling, stage key/fill, band and rim circuits.
 - [x] Implement protected geometry, non-emissive shader and fixed render-setting checks; submit four matched camera views plus house-only and stage-only front previews.
-- [ ] Confirm runtime checks, driven emission appearance, and visual cue results.
-- [ ] Approve lighting; track any necessary minor material correction separately.
+- [x] Confirm runtime checks and review independent cue renders (48877470286). Physical rig approved by user; default brightness needs calibration.
+- [x] Approve lighting system; defer artistic cue approval to E2b.
+
+## Pass E2b — lighting calibration
+- [x] Keep all 11 table practicals on one adjustable independent circuit, unaffected by house/stage master levels; drive shade emission from same circuit.
+- [x] Add complete deterministic cue presets including explicit table off for stage-only and blackout.
+- [x] Test candidate A house 50%, stage 80%, tables 45%; candidate B house 55% at same table brightness; isolate table brightness at 30% and 60%.
+- [x] Implement evaluated-light independence checks, fixture position and geometry invariants, four matched camera renders, temporary neutral stand-in comparison and rendered blackout test.
+- [ ] Inspect results and approve default lighting levels before E3. If stand-in reveals poor face coverage, calibrate spotlight aim separately.
 
 ## Pass E3 — cinematography
 - [ ] Test exposure and AgX contrast/look against reference; avoid crushing important stage details.
@@ -75,3 +82,5 @@ Pass C approved by user following successful run 48860906127. Pass D source `ref
 Pass D approved after successful run 48870729654. Pass E1 source `refine_materials_e1.py` (db09853c); workflow `.github/workflows/refine-materials-e1.yml` (2128b506). Twenty existing material datablocks are targeted; mesh assignment, existing emissions, light objects, world, exposure and preview settings held fixed. Proposed shader values are provisional scene-linear artistic choices; glass geometry is not changed (solid bottle geometry may still limit realism). No generative rendering or Pika usage. 30-minute cap, baseline artifact retained seven days. E2 and E3 pending E1 review.
 
 E1 approved by user after successful run 48873763371. E2 implementation `refine_lighting_e2.py` (7c96ff84), cue module `lighting_cues.py` (a7e957a7), workflow `.github/workflows/refine-lighting-e2.yml` (2064f7b2). House and stage master dimmers and eight subordinate circuit trims are Blender Scene custom properties with native drivers; no external plugin needed. Presets are provisional intensity fractions, not perceptually linear brightness. House also controls ambient/world and fixture emission. Ten sconce shades receive a dedicated copy of Ivory so piano keys stay non-emissive; existing non-emission shaders otherwise unchanged. Preview default last_dance house 32%, stage 80%; house-only and stage-only previews test independence. Runtime verification pending. Workflow cap 35 minutes; no generative/Pika usage. Optional arch remains a separate geometry decision.
+
+E2 system approved following successful run 48877470286. E2b calibration module `lighting_calibration.py` (2b865fb8), script `calibrate_lighting_e2b.py` (b501e47b), workflow `.github/workflows/calibrate-lighting-e2b.yml` (5001125d). Table lamps now use independent direct brightness; old E2 baseline reproduced at 32% table output. Candidate A uses 45% output (45 W per modeled point light, not actual bulb wattage), unchanged fixture positions and non-table driver expressions. Explicit new cue API for E2b and later files; old E2 cue API is not compatible with independent table blackout. Native saved model excludes temporary stand-in. Default candidate A provisional. Runtime and visual checks pending; 35-minute cap, no Pika usage.
