@@ -29,9 +29,28 @@ Baseline: physical material preview #2 (48854428963), geometry v0.7, material li
 - [x] Add framed artwork, stepped panel molding and decorative wall sconce geometry.
 - [x] Add stepped brass ceiling ornament outside existing light apertures; preserve architecture.
 - [x] Implement shelf-slot, tabletop-radius, room-bound and protected-object checks.
-- [ ] Confirm runtime checks and inspect sightlines and intersections.
+- [x] Confirm runtime checks (48870729654); visual review completed. Comprehensive all-angle intersection audit remains pending.
 - [x] Submit matched front, reverse and bar-overview render comparison.
-- [ ] Inspect results and approve before Pass E.
+- [x] Inspect results and approve before Pass E (user approved).
+
+## Pass E1 — photographic materials (geometry and lighting held fixed)
+- [x] Darken walnut and burgundy fabrics, reduce broad specular reflections, vary parquet roughness, and add fine world-space microtexture.
+- [x] Refine leather, brass, piano lacquer and decorative glass without changing emissions.
+- [x] Implement unchanged object/material assignment, lights, world, exposure and render settings checks; compare three matched views.
+- [ ] Verify runtime and inspect E1 against D and original artistic reference; approve before E2.
+
+## Pass E2 — cinematic lighting (E1 materials held fixed)
+- [ ] Introduce warm localized sconce lights, subtle back-bar lighting and controlled table practicals.
+- [ ] Reduce broad ambient washes; design focused stage key and fill with performer placement in mind.
+- [ ] Preserve geometry and camera transforms; compare front, reverse, bar-overview and stage-medium views as appropriate.
+- [ ] Approve lighting; track any necessary minor material correction separately.
+
+## Pass E3 — cinematography
+- [ ] Test exposure and AgX contrast/look against reference; avoid crushing important stage details.
+- [ ] Evaluate optional restrained atmospheric effects and image quality at matched camera positions.
+- [ ] Benchmark higher sample counts and 1920x1080 CPU rendering.
+- [ ] Approve final physical look; consider generative enhancement only if justified by comparison.
+- [ ] Optional decorative proscenium arch and artwork variation require a separate geometry review, not part of E1.
 
 ## Final gate
 - [ ] Review geometry and lighting together; refine shader parameters separately.
@@ -49,3 +68,5 @@ Pass A workflow completed successfully; user approved progression to B. Pass B s
 Pass B approved by user after successful run 48858855415. Pass C source `refine_instruments.py` (371139c5), workflow `.github/workflows/refine-instruments.yml` (55124068). The baseline stage-medium view is rendered from the exact Pass B scene for comparison. Existing piano and drum positions, all camera transforms, lighting, material library and non-instrument meshes are protected. The stage envelope check is based on raw vertices, not a universal collision test; strings and mechanical hardware are visual approximations, not playable mechanisms. Portable performance props remain excluded. No Pika usage; workflow capped at 30 minutes. Pass D/E remain pending review.
 
 Pass C approved by user following successful run 48860906127. Pass D source `refine_environment.py` (5e433880); workflow `.github/workflows/refine-environment.yml` (295f3444). Additive-only geometry: 48 generic period bottles, six shelf glasses, 11 single-rose arrangements and table tumblers, ten framed original abstract geometric artworks and ten decorative sconces, panel trim and ceiling ornament. Deterministic seed 1947. New materials are scoped to decor; existing shaders, light objects and camera transforms remain unchanged. Sconces are decorative only until Pass E; no new light sources. Shelf and tabletop checks are local bounds, not comprehensive collision detection. Workflow renders the exact Pass C bar-overview baseline, then three matched views. 30-minute cap and seven-day artifact retention. No generative rendering or Pika use. Pass E remains pending visual review.
+
+Pass D approved after successful run 48870729654. Pass E1 source `refine_materials_e1.py` (db09853c); workflow `.github/workflows/refine-materials-e1.yml` (2128b506). Twenty existing material datablocks are targeted; mesh assignment, existing emissions, light objects, world, exposure and preview settings held fixed. Proposed shader values are provisional scene-linear artistic choices; glass geometry is not changed (solid bottle geometry may still limit realism). No generative rendering or Pika usage. 30-minute cap, baseline artifact retained seven days. E2 and E3 pending E1 review.
