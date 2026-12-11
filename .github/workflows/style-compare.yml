@@ -1,0 +1,114 @@
+name: Style comparison v0.5
+on:
+  workflow_dispatch:
+    inputs:
+      render_run:
+        description: Successful v0.4 render run ID
+        default: '48701031054'
+        required: true
+      baseline_run:
+        description: Successful depth-only baseline run ID
+        default: '48701065318'
+        required: true
+  push:
+    paths:
+      - '.github/workflows/style-compare.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: style-comparison
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve exact structural reference
+        uses: actions/download-artifact@v4
+        with:
+          name: club-render
+          run-id: ${{ inputs.render_run || '48701031054' }}
+          github-token: ${{ github.token }}
+          path: output
+      - name: Retrieve original depth-only baseline
+        uses: actions/download-artifact@v4
+        with:
+          name: style-smoke
+          run-id: ${{ inputs.baseline_run || '48701065318' }}
+          github-token: ${{ github.token }}
+          path: comparison/baseline
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install same CPU inference versions
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
+          python -m pip install diffusers==0.35.1 transformers==4.56.2 accelerate==1.10.1 numpy pillow safetensors
+      - name: Verify source matches baseline
+        run: |
+          python - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          r=json.loads(Path("comparison/baseline/front/recipe.json").read_text())
+          assert r["geometry_version"]=="0.4"
+          assert r["seed"]==28461 and r["resolution"]==[512,288] and r["steps"]==10
+          assert r["control_mode"]=="depth" and r["control_scales"]==[0.85]
+          for name,digest in r["source_sha256"].items():
+              assert hashlib.sha256((Path("output")/name).read_bytes()).hexdigest()==digest, name
+          PY
+          python style_review.py --source output --candidate comparison/baseline/front/candidate.png --destination comparison/baseline/review
+      - name: Edge-only baseline prompt
+        timeout-minutes: 8
+        continue-on-error: true
+        run: |
+          python style_test.py --source output --camera front --destination comparison/edge --device cpu --control-mode edge --edge-scale .85 --width 512 --steps 10
+          python style_review.py --source output --candidate comparison/edge/front/candidate.png --destination comparison/edge/review
+      - name: Balanced dual baseline prompt
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          python style_test.py --source output --camera front --destination comparison/dual --device cpu --control-mode dual --depth-scale .85 --edge-scale .65 --width 512 --steps 10
+          python style_review.py --source output --candidate comparison/dual/front/candidate.png --destination comparison/dual/review
+      - name: Balanced dual stage prompt
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          python style_test.py --source output --camera front --destination comparison/dual-stage --device cpu --control-mode dual --depth-scale .85 --edge-scale .65 --prompt-profile stage --width 512 --steps 10
+          python style_review.py --source output --candidate comparison/dual-stage/front/candidate.png --destination comparison/dual-stage/review
+      - name: Summarize completed experiments
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from PIL import Image,ImageDraw
+          root=Path("comparison"); root.mkdir(exist_ok=True)
+          modes=["baseline","edge","dual","dual-stage"]
+          sheet=Image.new("RGB",(1024,608),(25,25,25)); d=ImageDraw.Draw(sheet)
+          summary={}
+          for i,name in enumerate(modes):
+              p=root/name/"front"/"candidate.png"
+              q=root/name/"review"/"metrics.json"
+              x=(i%2)*512;y=(i//2)*304
+              d.text((x+6,y+2),name,fill="white")
+              summary[name]={"candidate":p.is_file(),"review":q.is_file()}
+              if p.is_file(): sheet.paste(Image.open(p).convert("RGB").resize((512,288)),(x,y+16))
+              else: d.text((x+20,y+50),"No candidate produced",fill="white")
+          sheet.save(root/"comparison.jpg",quality=94)
+          (root/"summary.json").write_text(json.dumps(summary,indent=2))
+          print(summary)
+          assert all(x["candidate"] and x["review"] for x in summary.values()),"One or more experiments incomplete"
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: style-comparison-v05
+          path: comparison/
+          retention-days: 7
+          if-no-files-found: warn
