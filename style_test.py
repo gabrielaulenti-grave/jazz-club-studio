@@ -12,6 +12,7 @@ p.add_argument("--device",choices=["cuda","cpu"],default="cuda")
 p.add_argument("--control-mode",choices=["dual","depth","edge"],default="dual")
 p.add_argument("--prompt-profile",choices=["baseline","stage"],default="baseline")
 p.add_argument("--reference",type=Path)
+p.add_argument("--reference-pilot",action="store_true",help="Matched SDPA UNet configuration for reference ablation")
 p.add_argument("--reference-scale",type=float,default=.45)
 p.add_argument("--cpu-benchmark",action="store_true",help="Opt in to bounded higher quality CPU tests")
 p.add_argument("--seed",type=int,default=28461)
@@ -78,28 +79,44 @@ if not a.prepare_only:
     if a.device=="cpu" and (a.width>768 or a.steps>28 or (a.width>512 and a.steps>10)):
         raise SystemExit("CPU benchmark capped at 768px/10 steps or 512px/28 steps")
     dtype=torch.float16 if a.device=="cuda" else torch.float32
+    recipe["memory_before_models"]=memory(); save()
     controls=[ControlNetModel.from_pretrained(models[i+1],torch_dtype=dtype,low_cpu_mem_usage=True) for i in selected]
+    recipe["memory_after_controlnets"]=memory(); save()
     pipe=StableDiffusionControlNetPipeline.from_pretrained(models[0],controlnet=controls if len(controls)>1 else controls[0],torch_dtype=dtype,low_cpu_mem_usage=True)
     pipe.scheduler=UniPCMultistepScheduler.from_config(pipe.scheduler.config)
     if a.device=="cuda": pipe.enable_model_cpu_offload()
     else:
         pipe.to("cpu")
-        pipe.enable_attention_slicing("max")
+        if a.reference or a.reference_pilot:
+            for control in controls: control.set_attention_slice("max")
+        else: pipe.enable_attention_slicing("max")
     pipe.enable_vae_slicing()
     pipe.enable_vae_tiling()
+    recipe["memory_after_pipeline"]=memory()
+    recipe["attention_mode"]="sdpa_unet_sliced_controls" if a.reference or a.reference_pilot else "legacy"
+    save()
     extra={}
     if a.reference:
         import gc
-        pipe.load_ip_adapter("h94/IP-Adapter",subfolder="models",weight_name="ip-adapter_sd15.bin")
+        pipe.load_ip_adapter("h94/IP-Adapter",subfolder="models",weight_name="ip-adapter_sd15.bin",low_cpu_mem_usage=True)
+        recipe["memory_after_adapter"]=memory(); save()
         pipe.set_ip_adapter_scale(a.reference_scale)
         if a.device=="cpu":
             with torch.inference_mode():
                 embeds=pipe.prepare_ip_adapter_image_embeds(Image.open(a.reference).convert("RGB"),None,torch.device("cpu"),1,True)
+            recipe["memory_after_embedding"]=memory(); save()
             pipe.image_encoder=None
             gc.collect()
             extra["ip_adapter_image_embeds"]=embeds
         else:
             extra["ip_adapter_image"]=Image.open(a.reference).convert("RGB")
+    if a.reference_pilot:
+        # Keep the highest-priority constraints within the CLIP context.
+        prompt="Photorealistic Art Deco jazz club, reverse view from stage. Centered closed double doors, bar left of doors, rectangular parquet floor, walnut panels, brass trim, burgundy banquettes, red tablecloths, amber lamps, empty room, exact camera composition."
+        negative="people, stage, microphone, upright bass, extra doors, mirrored layout, missing columns, warped furniture, sofa on dance floor, illustration, text, watermark"
+        for label,value in (("prompt",prompt),("negative_prompt",negative)):
+            assert len(pipe.tokenizer(value).input_ids)<=pipe.tokenizer.model_max_length,label
+            recipe[label]=value
     recipe["memory_before_inference"]=memory()
     save()
     inference_started=time.monotonic()
