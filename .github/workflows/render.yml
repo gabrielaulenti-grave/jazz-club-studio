@@ -6,6 +6,7 @@ on:
       - 'build.py'
       - 'scene.json'
       - 'review.py'
+      - 'style_test.py'
       - '.github/workflows/render.yml'
 permissions:
   contents: read
@@ -28,6 +29,14 @@ jobs:
           test -s output/manifest.json
       - name: Validate pixels and create review contact sheet
         run: /usr/bin/python3 review.py
+      - name: Prepare conditioning inputs for every camera (no model downloads)
+        run: |
+          for name in front reverse left right elevated bar_overview stage_medium; do
+            /usr/bin/python3 style_test.py --source output --camera "$name" --destination output/conditioning --prepare-only
+            test -s "output/conditioning/$name/control-depth.png"
+            test -s "output/conditioning/$name/control-edge.png"
+            test -s "output/conditioning/$name/recipe.json"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: club-render
