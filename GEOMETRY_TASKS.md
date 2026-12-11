@@ -53,7 +53,15 @@ Baseline: physical material preview #2 (48854428963), geometry v0.7, material li
 - [x] Add complete deterministic cue presets including explicit table off for stage-only and blackout.
 - [x] Test candidate A house 50%, stage 80%, tables 45%; candidate B house 55% at same table brightness; isolate table brightness at 30% and 60%.
 - [x] Implement evaluated-light independence checks, fixture position and geometry invariants, four matched camera renders, temporary neutral stand-in comparison and rendered blackout test.
-- [ ] Inspect results and approve default lighting levels before E3. If stand-in reveals poor face coverage, calibrate spotlight aim separately.
+- [x] Inspect successful E2b results (48880760121); adopt candidate B provisionally (house 55%, stage 80%, independent tables 45%). User requested dedicated performer lighting before E3.
+
+## Pass E2c — performance lighting
+- [x] Define provisional face-height anchors and orientations for Lilly and four musicians.
+- [x] Replace five stage lights with fifteen: Lilly key/fill/rim, four musician key/fill pairs, two shared band backlights and two curtain accents.
+- [x] Add thirteen separately adjustable stage trims subordinate to the stage master; preserve all 43 house/table fixtures and emission drivers.
+- [x] Implement matched ensemble and Lilly proxy tests, four individual musician test views, three empty-set views, and blackout verification.
+- [x] Keep temporary proxy geometry and cameras out of the production blend; preserve original cameras and mesh assignments.
+- [ ] Verify workflow results and visually approve performance lighting before E3. Confirm instrument-playing poses and final blocking separately; proxy figures are not character likenesses.
 
 ## Pass E3 — cinematography
 - [ ] Test exposure and AgX contrast/look against reference; avoid crushing important stage details.
@@ -84,3 +92,5 @@ Pass D approved after successful run 48870729654. Pass E1 source `refine_materia
 E1 approved by user after successful run 48873763371. E2 implementation `refine_lighting_e2.py` (7c96ff84), cue module `lighting_cues.py` (a7e957a7), workflow `.github/workflows/refine-lighting-e2.yml` (2064f7b2). House and stage master dimmers and eight subordinate circuit trims are Blender Scene custom properties with native drivers; no external plugin needed. Presets are provisional intensity fractions, not perceptually linear brightness. House also controls ambient/world and fixture emission. Ten sconce shades receive a dedicated copy of Ivory so piano keys stay non-emissive; existing non-emission shaders otherwise unchanged. Preview default last_dance house 32%, stage 80%; house-only and stage-only previews test independence. Runtime verification pending. Workflow cap 35 minutes; no generative/Pika usage. Optional arch remains a separate geometry decision.
 
 E2 system approved following successful run 48877470286. E2b calibration module `lighting_calibration.py` (2b865fb8), script `calibrate_lighting_e2b.py` (b501e47b), workflow `.github/workflows/calibrate-lighting-e2b.yml` (5001125d). Table lamps now use independent direct brightness; old E2 baseline reproduced at 32% table output. Candidate A uses 45% output (45 W per modeled point light, not actual bulb wattage), unchanged fixture positions and non-table driver expressions. Explicit new cue API for E2b and later files; old E2 cue API is not compatible with independent table blackout. Native saved model excludes temporary stand-in. Default candidate A provisional. Runtime and visual checks pending; 35-minute cap, no Pika usage.
+
+E2c implementation: `performance_cues.py` (4cf11041), `refine_performance_e2c.py` (f2144989), workflow `.github/workflows/refine-performance-e2c.yml` (05d1a36a). Twelve previews at 960x540, 24 samples; 35-minute cap. Provisional performance cue uses candidate B house/table levels. Old E2b stage-only trims are replaced with individual performer controls; use the new cue module for E2c and later files. Tests check each channel independently, preserve house rig and emission drivers, and verify rendered blackout. Standing bass/trumpet anchors are provisional; proxy proportions, colors and poses are lighting test approximations, not final characters. E3 is gated on visual review. No Pika usage.
