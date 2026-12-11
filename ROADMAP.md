@@ -8,3 +8,12 @@
 Coordinates: feet, +Y toward stage, +X audience right. Bar is +X near entrance. Dimensions are provisional.
 
 Structural map implementation committed; pending CI verification. Depth PNG uses 16-bit linear near-white encoding (0–60 ft); object PNG stores integer IDs, not display colors. Edge PNG marks depth discontinuities and object boundaries. See manifest.json for camera transforms and object IDs.
+
+## Geometry-first reference revision
+- [x] Define aesthetic-versus-spatial authority and regeneration acceptance criteria (STYLE_GUIDE.md)
+- [x] Implement proposed v0.2 curved stage, border, bar, seating and instrument silhouettes
+- [ ] Verify NumPy dependency fix and all structural maps in CI
+- [ ] Inspect v0.2 render package; approve or refine layout
+- [ ] Regenerate consistent empty-club reference views using structural conditioning
+
+The initial structural build failed on missing NumPy; the workflow now installs python3-numpy. No new images have been approved yet.
