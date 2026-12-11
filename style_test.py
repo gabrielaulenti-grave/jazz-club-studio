@@ -1,4 +1,4 @@
-"""Opt-in GPU experiment. --prepare-only needs only numpy and Pillow."""
+"""Opt-in conditioned inference. --prepare-only needs only numpy and Pillow."""
 import argparse, hashlib, json
 from pathlib import Path
 import numpy as np
@@ -10,6 +10,7 @@ p.add_argument("--destination",type=Path,default=Path("style-output"))
 p.add_argument("--prepare-only",action="store_true")
 p.add_argument("--device",choices=["cuda","cpu"],default="cuda")
 p.add_argument("--control-mode",choices=["dual","depth","edge"],default="dual")
+p.add_argument("--prompt-profile",choices=["baseline","stage"],default="baseline")
 p.add_argument("--seed",type=int,default=28461)
 p.add_argument("--depth-scale",type=float,default=.85)
 p.add_argument("--edge-scale",type=float,default=.65)
@@ -41,19 +42,24 @@ prompt="Photorealistic cinematic interior photograph of an intimate vintage Art 
 views={"front":"wide frontal view toward the curved stage, grand piano on left, clear center stage, drum kit on right","reverse":"view from stage toward central double doors, bar to left of entrance","bar_overview":"view across club toward bar and entrance","stage_medium":"medium view of the clear center stage"}
 prompt+=", "+views.get(a.camera,"oblique view of the club")
 negative="people, microphone, microphone stand, upright bass, double bass, trumpet, music stand, extra rooms, extra doors, mirrored architecture, missing columns, warped furniture, changed layout, text, watermark, illustration, cartoon"
+if a.prompt_profile=="stage":
+    if a.camera in ("front","stage_medium","left","right","elevated"):
+        prompt="Photorealistic cinematic interior photograph of an intimate vintage Art Deco live jazz music venue at closing time. Clearly raised curved wooden performance stage with brass nosing, deep burgundy stage curtains behind it, a recognizable black grand piano on the audience-left of the stage and an acoustic jazz drum kit with cymbals on the audience-right, unobstructed empty center stage. Audience seating and burgundy banquettes ONLY beside the dance floor, never on the stage. Dark polished walnut, amber table lamps, red tablecloths, parquet dance floor, realistic furniture, faithful camera composition. "+views.get(a.camera,"Oblique view of the club.")
+        negative+=", sofa on stage, couch on stage, banquette on stage, armchair on stage, lounge seating on performance platform, seating replacing instruments, missing piano, missing drums"
 models=[a.base,"lllyasviel/control_v11f1p_sd15_depth","lllyasviel/control_v11p_sd15_canny"]
 selected={"dual":[0,1],"depth":[0],"edge":[1]}[a.control_mode]
-recipe={"device":a.device,"control_mode":a.control_mode,"geometry_version":manifest.get("geometry_version"),"camera":a.camera,"source_sha256":{x.name:hashlib.sha256(x.read_bytes()).hexdigest() for x in paths},"models":[models[0]]+[models[i+1] for i in selected],"seed":a.seed,"resolution":[a.width,height],"steps":a.steps,"guidance_scale":6.5,"control_scales":[[a.depth_scale,a.edge_scale][i] for i in selected],"depth_transform":{"inverse_percentiles":[float(lo),float(hi)]},"prompt":prompt,"negative_prompt":negative,"status":"prepared"}
+recipe={"prompt_profile":a.prompt_profile,"device":a.device,"control_mode":a.control_mode,"geometry_version":manifest.get("geometry_version"),"camera":a.camera,"source_sha256":{x.name:hashlib.sha256(x.read_bytes()).hexdigest() for x in paths},"models":[models[0]]+[models[i+1] for i in selected],"seed":a.seed,"resolution":[a.width,height],"steps":a.steps,"guidance_scale":6.5,"control_scales":[[a.depth_scale,a.edge_scale][i] for i in selected],"depth_transform":{"inverse_percentiles":[float(lo),float(hi)]},"prompt":prompt,"negative_prompt":negative,"status":"prepared"}
 def save(): (dest/"recipe.json").write_text(json.dumps(recipe,indent=2)+"\n")
 save()
 if not a.prepare_only:
     import torch, diffusers
     from diffusers import ControlNetModel, StableDiffusionControlNetPipeline, UniPCMultistepScheduler
     if a.device=="cuda" and not torch.cuda.is_available(): raise SystemExit("GPU required; preparation complete. No inference attempted.")
-    if a.device=="cpu" and a.control_mode=="dual": raise SystemExit("CPU smoke test supports one ControlNet to limit memory.")
+    if a.device=="cpu" and a.control_mode=="dual" and (a.width>512 or a.steps>15):
+        raise SystemExit("CPU dual experiment limited to width <=512 and <=15 steps.")
     dtype=torch.float16 if a.device=="cuda" else torch.float32
-    controls=[ControlNetModel.from_pretrained(models[i+1],torch_dtype=dtype) for i in selected]
-    pipe=StableDiffusionControlNetPipeline.from_pretrained(models[0],controlnet=controls if len(controls)>1 else controls[0],torch_dtype=dtype)
+    controls=[ControlNetModel.from_pretrained(models[i+1],torch_dtype=dtype,low_cpu_mem_usage=True) for i in selected]
+    pipe=StableDiffusionControlNetPipeline.from_pretrained(models[0],controlnet=controls if len(controls)>1 else controls[0],torch_dtype=dtype,low_cpu_mem_usage=True)
     pipe.scheduler=UniPCMultistepScheduler.from_config(pipe.scheduler.config)
     if a.device=="cuda": pipe.enable_model_cpu_offload()
     else:
