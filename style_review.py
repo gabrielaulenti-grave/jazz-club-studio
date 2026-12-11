@@ -29,8 +29,13 @@ groups={
  "piano":("Grand piano","Piano keyboard","Piano leg","Piano bench","Bench leg"),
  "drums":("Bass drum","Tom drum","Drum head","Cymbal"),
  "curtains":("Curtain fold",),
+ "dance_floor":("Dance floor",),
+ "bar":("Bar counter","Bar return","Back bar","Bottle shelf","Bar stool"),
+ "entrance":("Entrance door","Door inset","Door push plate","Door jamb","Door header"),
+ "columns":("Column",),
 }
 colors={"stage":(255,205,75),"piano":(65,205,255),"drums":(95,255,115),"curtains":(255,90,160)}
+colors.update({"dance_floor":(255,170,60),"bar":(120,180,255),"entrance":(205,140,255),"columns":(150,255,200)})
 overlay=src.copy()
 draw=ImageDraw.Draw(overlay)
 report={"camera":a.camera,"geometry_version":m.get("geometry_version"),"resolution":list(size),"semantic_status":"requires_human_review","edge_tolerance_px":3,"gradient_threshold":12,"regions":{}}
@@ -64,5 +69,5 @@ for i,(label,pic) in enumerate((("Blender region guide",overlay),("Expected edge
     y=i*(size[1]+16);d.text((4,y+2),label,fill="white");sheet.paste(pic,(0,y+16))
 sheet.save(a.destination/"comparison.jpg",quality=94)
 (a.destination/"metrics.json").write_text(json.dumps(report,indent=2)+"\n")
-(a.destination/"semantic-review.json").write_text(json.dumps({"status":"pending","criteria":{k:None for k in ["raised_stage","grand_piano","drum_kit","curtain_backdrop","clear_center_stage","no_sofa_on_stage","fixed_architecture","no_portable_props"]},"notes":""},indent=2)+"\n")
+(a.destination/"semantic-review.json").write_text(json.dumps({"status":"pending","criteria":{k:None for k in (["centered_double_doors","bar_left_of_entrance","dance_floor_proportions","column_positions","consistent_materials","fixed_architecture","no_portable_props"] if a.camera=="reverse" else ["raised_stage","grand_piano","drum_kit","curtain_backdrop","clear_center_stage","no_sofa_on_stage","fixed_architecture","no_portable_props"])},"notes":""},indent=2)+"\n")
 print(json.dumps(report,indent=2))
