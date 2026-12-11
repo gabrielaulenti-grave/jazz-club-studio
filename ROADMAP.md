@@ -24,7 +24,7 @@ The initial structural build failed on missing NumPy; the workflow now installs 
 - [x] Reframe reverse camera, close doorway, brighten flat render, add bar and stage camera presets
 - [x] Add review.py for pixel-level QA and color/depth/edge/ID contact sheet
 - [x] Verify v0.3 workflow #8 passed pixel QA
-- [ ] Inspect v0.4 contact sheet (supersedes v0.3 stage layout)
+- [x] Inspect v0.4 contact sheet (supersedes v0.3 stage layout)
 - [x] Implement optional dual-ControlNet style_test.py with reproducible conditioning and metadata
 - [ ] Run first GPU candidate and review against geometry (no GPU environment provisioned)
 
@@ -48,10 +48,25 @@ CPU test is an intentionally limited feasibility experiment. GitHub hosted runne
 - [x] Enable bounded CPU dual-ControlNet trial at 512x288, 10 steps
 - [x] Implement object-region crops, edge alignment diagnostics and explicit human semantic-review checklist
 - [x] Submit edge-only (0.85), dual (0.85/0.65), dual with stage prompt (0.85/0.65)
-- [ ] Verify comparison workflow and inspect each candidate
-- [ ] Test strong dual (1.0/1.0) and edge-biased dual (0.75/1.0) only if first results warrant further runner time
+- [x] Verify comparison workflow #2 (48787805272) and inspect four candidates; balanced dual with stage prompt is provisional visual winner
+- [x] Submit strong dual (1.0/1.0) and edge-biased dual (0.75/1.0) experiments; results pending
 - [ ] Approve one frontal candidate: raised curved stage, piano audience-left, drums audience-right, curtains, clear center, no sofa on stage, no displaced architecture or portable props
 - [ ] Generate reverse and other cameras with selected configuration; evaluate cross-view consistency
 - [ ] Increase inference quality and resolution only after acceptance
 
 All v0.5 candidates use the same seed 28461, 512x288, 10 steps, identical source maps and baseline model family; stage-prompt variant changes prompt profile only relative to balanced dual. Comparison downloads the prior private repository artifacts (7-day retention); use workflow inputs to supply a matching newer render/baseline if necessary. CPU dual may fail on memory/time. A 35-minute job cap and sequential variant limits bound runner usage; no Pika credits or separate provider. Numeric edge and luminance measurements are diagnostic proxies, not proof of object identity. A human must approve semantic criteria. Model repository revisions and some dependencies remain unpinned; exact future bitwise reproducibility is not guaranteed.
+
+
+## v0.6 — Strength tuning and cross-camera pilot
+- [x] Record v0.5 result: refined stage prompt plus dual conditioning removes sofa, preserves recognizable stage and piano; drum kit still only fair. Not canonical approval.
+- [x] Extend style_review.py to dance floor, bar, entrance and columns, with reverse-specific human review criteria.
+- [x] Add reverse/bar prompt describing established geometry rather than stage-facing objects.
+- [x] Submit style-refine.yml: reuse archived balanced dual candidate, compare strong and edge-biased front variants and generate reverse pilot with existing balanced configuration.
+- [ ] Verify all three new candidates and recipe checks; compare region crops, edge precision AND recall, and visual object identity.
+- [ ] Evaluate reverse pilot for centered doors, bar to viewer-left, dance floor proportions and consistency of materials versus front.
+- [ ] Select configuration after visual review, not on edge metrics alone.
+- [ ] If retained instrument details remain weak, refine Blender meshes as separate geometry version and rerun controlled baseline before changing inference resolution.
+- [ ] Run a limited higher-quality experiment after geometry acceptance; 768x432 / 28 steps requires GPU or a separately benchmarked CPU configuration.
+- [ ] Validate remaining cameras with selected configuration; approve replacement references only after cross-view review.
+
+The v0.6 workflow is capped at 35 minutes and downloads existing v0.4/v0.5 artifacts rather than rendering geometry again. Frontal prompt and input hashes are held constant; reverse is a pilot (not a claim that the winning v0.6 strength is known). All candidates remain pending semantic approval. No Pika or separately paid generation service.
