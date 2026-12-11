@@ -1,0 +1,83 @@
+name: Master reference profiling
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/master-reference.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: master-reference
+  cancel-in-progress: true
+jobs:
+  profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: club-render
+          run-id: '48794859579'
+          github-token: ${{ github.token }}
+          path: output
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
+          python -m pip install diffusers==0.35.1 transformers==4.56.2 accelerate==1.10.1 numpy pillow safetensors
+      - name: Profile baseline and higher step count
+        timeout-minutes: 25
+        run: |
+          mkdir -p profiling
+          for steps in 10 28; do
+            /usr/bin/time -v -o profiling/512-${steps}.time python style_test.py --source output --camera front --destination profiling/512-${steps} --device cpu --cpu-benchmark --control-mode dual --depth-scale .75 --edge-scale 1 --prompt-profile stage --width 512 --steps "$steps"
+          done
+      - name: Profile intermediate resolution if headroom permits
+        timeout-minutes: 14
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path("profiling/512-28/front/recipe.json").read_text())
+          m=r["memory_after_inference"]
+          if m["peak_process_rss_kib"] > .75*m["MemTotal_kib"]:
+              Path("profiling/skip-resolution").write_text("Peak RSS exceeded 75% of system RAM")
+          PY
+          if test -f profiling/skip-resolution; then cat profiling/skip-resolution; exit 0; fi
+          /usr/bin/time -v -o profiling/640-10.time python style_test.py --source output --camera front --destination profiling/640-10 --device cpu --cpu-benchmark --control-mode dual --depth-scale .75 --edge-scale 1 --prompt-profile stage --width 640 --steps 10
+      - name: Assemble review
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from PIL import Image,ImageDraw
+          p=Path("profiling");p.mkdir(exist_ok=True)
+          rows=[]
+          for name in ("512-10","512-28","640-10"):
+              f=p/name/"front"/"recipe.json"
+              if f.exists(): rows.append((name,json.loads(f.read_text())))
+          sheet=Image.new("RGB",(768,448*max(1,len(rows))),(25,25,25));d=ImageDraw.Draw(sheet)
+          for i,(name,r) in enumerate(rows):
+              d.text((5,i*448+2),name+" "+r["status"],fill="white")
+              f=p/name/"front"/"candidate.png"
+              if f.exists(): sheet.paste(Image.open(f).convert("RGB").resize((768,432)),(0,i*448+16))
+          sheet.save(p/"comparison.jpg")
+          (p/"summary.json").write_text(json.dumps(dict(rows),indent=2))
+          assert all(dict(rows).get(n,{}).get("status")=="candidate_requires_review" for n in ("512-10","512-28"))
+          assert (p/"skip-resolution").exists() or dict(rows).get("640-10",{}).get("status")=="candidate_requires_review"
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: master-reference-profiling
+          path: profiling/
+          retention-days: 7
