@@ -21,14 +21,17 @@ Baseline: physical material preview #2 (48854428963), geometry v0.7, material li
 - [x] Grand piano body/lid/keyboard/bench/pedal assembly: curved open cabinet, simplified visible soundboard/frame/strings, 88 keys, refined legs and bench.
 - [x] Bass drum/Tom drum/Cymbal families: distinct shells and heads, hoops, lugs, mounts, five-piece kit, thin cymbal profiles, paired hi-hat, pedals and throne.
 - [x] Implement stage envelope and 88-key validation; matched three-view rendering workflow.
-- [ ] Confirm runtime results; review instrument detail, intersections and ergonomics; approve before Pass D.
+- [x] Confirm runtime results (48860906127) and review instrument detail; user approved Pass C. All-angle intersections and musician ergonomics remain pending.
 
 ## Pass D — environmental detail (after C review)
-- [ ] Populate back bar with period bottles and glassware, without changing shelving footprint.
-- [ ] Add restrained roses/vases and table glassware with placement clearance.
-- [ ] Add framed artwork, stepped panel molding and decorative wall sconce geometry.
-- [ ] Refine ceiling fixture geometry and check sightlines, preserve architecture.
-- [ ] Render and inspect front, reverse and detail views before changing lighting.
+- [x] Populate back bar with period bottles and glassware, without changing shelving footprint.
+- [x] Add restrained roses/vases and table glassware with placement clearance.
+- [x] Add framed artwork, stepped panel molding and decorative wall sconce geometry.
+- [x] Add stepped brass ceiling ornament outside existing light apertures; preserve architecture.
+- [x] Implement shelf-slot, tabletop-radius, room-bound and protected-object checks.
+- [ ] Confirm runtime checks and inspect sightlines and intersections.
+- [x] Submit matched front, reverse and bar-overview render comparison.
+- [ ] Inspect results and approve before Pass E.
 
 ## Final gate
 - [ ] Review geometry and lighting together; refine shader parameters separately.
@@ -44,3 +47,5 @@ Pass A source: `refine_soft.py` (4cf34ca3). Comparison workflow: `.github/workfl
 Pass A workflow completed successfully; user approved progression to B. Pass B source `refine_furniture.py` (510edea7); workflow `.github/workflows/refine-furniture.yml` (840a83a2). Reuses successful A artifact and existing materials and lights. Pass B clearance check is conservative radial clearance at overlapping heights for nearest table, not a universal collision proof. Pass D added at user approval. Final separate material/lighting pass should address excessive floor/wall gloss, pale velvet, and flat illumination. Generative rendering deferred until physical rendering reaches a practical visual limit. No Pika use.
 
 Pass B approved by user after successful run 48858855415. Pass C source `refine_instruments.py` (371139c5), workflow `.github/workflows/refine-instruments.yml` (55124068). The baseline stage-medium view is rendered from the exact Pass B scene for comparison. Existing piano and drum positions, all camera transforms, lighting, material library and non-instrument meshes are protected. The stage envelope check is based on raw vertices, not a universal collision test; strings and mechanical hardware are visual approximations, not playable mechanisms. Portable performance props remain excluded. No Pika usage; workflow capped at 30 minutes. Pass D/E remain pending review.
+
+Pass C approved by user following successful run 48860906127. Pass D source `refine_environment.py` (5e433880); workflow `.github/workflows/refine-environment.yml` (295f3444). Additive-only geometry: 48 generic period bottles, six shelf glasses, 11 single-rose arrangements and table tumblers, ten framed original abstract geometric artworks and ten decorative sconces, panel trim and ceiling ornament. Deterministic seed 1947. New materials are scoped to decor; existing shaders, light objects and camera transforms remain unchanged. Sconces are decorative only until Pass E; no new light sources. Shelf and tabletop checks are local bounds, not comprehensive collision detection. Workflow renders the exact Pass C bar-overview baseline, then three matched views. 30-minute cap and seven-day artifact retention. No generative rendering or Pika use. Pass E remains pending visual review.
