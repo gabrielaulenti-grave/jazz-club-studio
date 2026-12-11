@@ -32,11 +32,13 @@ assert hi>lo
 relative=np.where(valid,np.clip((inv-lo)/(hi-lo),0,1),0)
 d=Image.fromarray(np.rint(relative*255).astype(np.uint8)).convert("RGB").resize((a.width,height),Image.Resampling.BILINEAR)
 e=Image.open(paths[2]).convert("RGB").resize((a.width,height),Image.Resampling.NEAREST)
+assert d.getextrema()[0][0]<d.getextrema()[0][1], 'Degenerate conditioning depth'
+assert e.getextrema()[0]==(0,255), 'Degenerate conditioning edges'
 d.save(dest/"control-depth.png");e.save(dest/"control-edge.png")
 prompt="Photorealistic cinematic interior photograph of an intimate vintage Art Deco jazz club at closing time, empty room, dark polished walnut, brass trim, burgundy velvet curtains and banquettes, round red tablecloths, glowing amber table lamps, parquet dance floor, faithful architectural composition, natural materials, realistic furniture and instruments, subdued warm light"
-views={"front":"wide frontal view toward the curved stage, grand piano on left, central microphone, upright bass and drum kit on right","reverse":"view from stage toward central double doors, bar to left of entrance","bar_overview":"view across club toward bar and entrance","stage_medium":"medium view of stage and microphone"}
+views={"front":"wide frontal view toward the curved stage, grand piano on left, clear center stage, drum kit on right","reverse":"view from stage toward central double doors, bar to left of entrance","bar_overview":"view across club toward bar and entrance","stage_medium":"medium view of the clear center stage"}
 prompt+=", "+views.get(a.camera,"oblique view of the club")
-negative="people, extra rooms, extra doors, mirrored architecture, missing columns, warped furniture, changed layout, text, watermark, illustration, cartoon"
+negative="people, microphone, microphone stand, upright bass, double bass, trumpet, music stand, extra rooms, extra doors, mirrored architecture, missing columns, warped furniture, changed layout, text, watermark, illustration, cartoon"
 models=[a.base,"lllyasviel/control_v11f1p_sd15_depth","lllyasviel/control_v11p_sd15_canny"]
 recipe={"geometry_version":manifest.get("geometry_version"),"camera":a.camera,"source_sha256":{x.name:hashlib.sha256(x.read_bytes()).hexdigest() for x in paths},"models":models,"seed":a.seed,"resolution":[a.width,height],"steps":a.steps,"guidance_scale":6.5,"control_scales":[a.depth_scale,a.edge_scale],"depth_transform":{"inverse_percentiles":[float(lo),float(hi)]},"prompt":prompt,"negative_prompt":negative,"status":"prepared"}
 def save(): (dest/"recipe.json").write_text(json.dumps(recipe,indent=2)+"\n")
