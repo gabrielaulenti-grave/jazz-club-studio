@@ -1,0 +1,56 @@
+name: Physical material preview
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'materials.py'
+      - 'material_preview.py'
+      - '.github/workflows/material-preview.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: physical-material-preview
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: club-render
+          run-id: '48794859579'
+          github-token: ${{ github.token }}
+          path: output
+      - name: Install Blender
+        run: sudo apt-get update && sudo apt-get install -y blender python3-pil
+      - name: Assign materials and render
+        run: blender -b output/club.blend --python-exit-code 1 --python material_preview.py
+      - name: Validate preview
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from PIL import Image,ImageDraw
+          p=Path("material-output")
+          r=json.loads((p/"materials.json").read_text())
+          m=json.loads(Path("output/manifest.json").read_text())
+          assert set(r["assignments"])==set(m["objects"].values())
+          assert r["transforms_unchanged"]
+          assert (p/"club-materials.blend").stat().st_size>0
+          sheet=Image.new("RGB",(960,1120),(24,24,24));d=ImageDraw.Draw(sheet)
+          for i,name in enumerate(("front","reverse")):
+              im=Image.open(p/(name+".png")).convert("RGB")
+              assert im.size==(960,540) and any(b-a>30 for a,b in im.getextrema())
+              d.text((5,i*560+3),name,fill="white");sheet.paste(im,(0,i*560+20))
+          sheet.save(p/"comparison.jpg",quality=94)
+          print(json.dumps({k:v for k,v in r.items() if k!="assignments"},indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: physical-material-preview
+          path: material-output/
+          retention-days: 7
