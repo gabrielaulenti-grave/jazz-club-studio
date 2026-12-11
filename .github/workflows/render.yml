@@ -5,6 +5,7 @@ on:
     paths:
       - 'build.py'
       - 'scene.json'
+      - 'review.py'
       - '.github/workflows/render.yml'
 permissions:
   contents: read
@@ -15,16 +16,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Blender
-        run: sudo apt-get update && sudo apt-get install -y blender xvfb libgl1-mesa-dri python3-numpy
+        run: sudo apt-get update && sudo apt-get install -y blender xvfb libgl1-mesa-dri python3-numpy python3-pil
       - name: Build and render
         run: PYTHONPATH=/usr/lib/python3/dist-packages xvfb-run -a blender -b --factory-startup --python-exit-code 1 --python build.py
       - name: Verify outputs
         run: |
           test -s output/club.blend
-          for name in front reverse left right elevated; do
+          for name in front reverse left right elevated bar_overview stage_medium; do
             for suffix in "" _depth _objects _edges; do test -s "output/$name$suffix.png"; done
           done
           test -s output/manifest.json
+      - name: Validate pixels and create review contact sheet
+        run: /usr/bin/python3 review.py
       - uses: actions/upload-artifact@v4
         with:
           name: club-render
