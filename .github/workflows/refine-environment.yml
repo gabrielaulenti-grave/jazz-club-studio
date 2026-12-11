@@ -1,0 +1,78 @@
+name: Environmental detailing — Pass D
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'refine_environment.py'
+      - '.github/workflows/refine-environment.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: environment-refinement
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: instrument-refinement-C
+          run-id: '48860906127'
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Install official Blender 4.2 LTS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pil libgl1 libx11-6 libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 libsm6
+          version=4.2.0
+          archive="blender-$version-linux-x64.tar.xz"
+          base=https://download.blender.org/release/Blender4.2
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 --max-time 300 -o "$archive" "$base/$archive"
+          curl --fail --location --retry 3 --max-time 60 -o checksums.txt "$base/blender-$version.sha256"
+          grep -F "$archive" checksums.txt | sha256sum --check
+          tar -xf "$archive"
+          echo "$RUNNER_TEMP/blender-$version-linux-x64" >> "$GITHUB_PATH"
+      - name: Verify Cycles CPU denoising
+        run: |
+          blender --version
+          blender -b --factory-startup --python-exit-code 1 --python-expr "import bpy; s=bpy.context.scene; s.render.engine='CYCLES'; s.cycles.device='CPU'; s.cycles.samples=2; s.cycles.use_denoising=True; s.cycles.denoiser='OPENIMAGEDENOISE'; s.render.resolution_x=64; s.render.resolution_y=64; s.render.resolution_percentage=100; bpy.ops.render.render(); print('CPU OIDN smoke test passed')"
+      - name: Render matched Pass C bar-overview baseline
+        run: blender -b baseline/club-refined-C.blend --python-exit-code 1 --python-expr "import bpy; from pathlib import Path; s=bpy.context.scene; s.camera=bpy.data.objects['bar_overview']; s.render.filepath=str(Path('baseline/bar_overview.png').resolve()); bpy.ops.render.render(write_still=True)"
+      - name: Refine geometry and render
+        run: blender -b baseline/club-refined-C.blend --python-exit-code 1 --python refine_environment.py
+      - name: Validate and compare
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from PIL import Image,ImageDraw
+          p=Path("environment-output")
+          r=json.loads((p/"report.json").read_text())
+          old=json.loads(Path("baseline/report.json").read_text())
+          assert r["protected_unchanged"] and r["material_coverage"]==r["mesh_count"]
+          assert r["decorated_tables"]==11 and r["shelf_slots"]==54
+          assert r["bottles"]==48 and r["bar_glasses"]==6
+          assert set(r["renders"])=={"front","reverse","bar_overview"}
+          assert r["mesh_count"]==old["mesh_count"]+sum(r["created"].values())
+          assert (p/"club-refined-D.blend").stat().st_size>0
+          sheet=Image.new("RGB",(1920,1680),(24,24,24));d=ImageDraw.Draw(sheet)
+          for i,name in enumerate(("front","reverse","bar_overview")):
+              for j,(label,root) in enumerate((("Baseline",Path("baseline")),("Refined",p))):
+                  im=Image.open(root/(name+".png")).convert("RGB")
+                  assert im.size==(960,540) and any(b-a>30 for a,b in im.getextrema())
+                  d.text((j*960+5,i*560+3),name+" / "+label,fill="white")
+                  sheet.paste(im,(j*960,i*560+20))
+          sheet.save(p/"comparison.jpg",quality=95)
+          print(json.dumps(r,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: environment-refinement-D
+          path: environment-output/
+          retention-days: 7
+          if-no-files-found: warn
