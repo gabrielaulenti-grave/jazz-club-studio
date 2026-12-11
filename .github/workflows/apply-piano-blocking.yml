@@ -1,0 +1,81 @@
+name: Piano blocking correction
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Performance calibration — Pass E2c-B']
+    types: [completed]
+  push:
+    paths:
+      - '.github/workflows/apply-piano-blocking.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: piano-blocking
+  cancel-in-progress: true
+jobs:
+  preview:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.id == 48896624073)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check calibrated baseline readiness
+        id: ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(gh run view 48896624073 --repo "${{ github.repository }}" --json conclusion --jq .conclusion)
+          if [ "$status" = success ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; else echo "ready=false" >> "$GITHUB_OUTPUT"; echo "Baseline not ready; successful completion triggers this workflow."; fi
+      - uses: actions/download-artifact@v4
+        if: steps.ready.outputs.ready == 'true'
+        with:
+          name: performance-calibration-E2cb
+          run-id: '48896624073'
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Install official Blender 4.2 LTS
+        if: steps.ready.outputs.ready == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pil libgl1 libx11-6 libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 libsm6
+          version=4.2.0
+          archive="blender-$version-linux-x64.tar.xz"
+          base=https://download.blender.org/release/Blender4.2
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 --max-time 300 -o "$archive" "$base/$archive"
+          curl --fail --location --retry 3 --max-time 60 -o checksums.txt "$base/blender-$version.sha256"
+          grep -F "$archive" checksums.txt | sha256sum --check
+          tar -xf "$archive"
+          echo "$RUNNER_TEMP/blender-$version-linux-x64" >> "$GITHUB_PATH"
+      - name: Verify Cycles CPU denoising
+        if: steps.ready.outputs.ready == 'true'
+        run: |
+          blender --version
+          blender -b --factory-startup --python-exit-code 1 --python-expr "import bpy; s=bpy.context.scene; s.render.engine='CYCLES'; s.cycles.device='CPU'; s.cycles.samples=2; s.cycles.use_denoising=True; s.cycles.denoiser='OPENIMAGEDENOISE'; s.render.resolution_x=64; s.render.resolution_y=64; s.render.resolution_percentage=100; bpy.ops.render.render(); print('CPU OIDN smoke test passed')"
+      - name: Apply chosen orientation and render one preview
+        if: steps.ready.outputs.ready == 'true'
+        run: blender -b baseline/club-refined-E2cb.blend --python-exit-code 1 --python apply_piano_blocking.py
+      - name: Verify report
+        if: steps.ready.outputs.ready == 'true'
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("piano-blocking-output")
+          r=json.loads((p/"report.json").read_text())
+          assert r["unrelated_objects_unchanged"] and r["piano_mesh_data_unchanged"] and r["unrelated_lights_unchanged"] and r["render_settings_unchanged"]
+          assert r["rotation_deg"]==155 and len(r["moved_lights"])==2 and r["total_lights"]==58
+          assert r["cue_checks"]["blackout"]=={"stage_w":0,"table_w":0}
+          assert r["cue_checks"]["performance_default"]["table_w"]==495
+          assert (p/"club-refined-blocking.blend").stat().st_size>0
+          assert (p/"stage_medium.png").stat().st_size>0
+          print(json.dumps(r,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: steps.ready.outputs.ready == 'true'
+        with:
+          name: piano-blocking
+          path: piano-blocking-output/
+          retention-days: 7
+          if-no-files-found: error
