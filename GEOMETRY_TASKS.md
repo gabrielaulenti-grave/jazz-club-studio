@@ -37,12 +37,15 @@ Baseline: physical material preview #2 (48854428963), geometry v0.7, material li
 - [x] Darken walnut and burgundy fabrics, reduce broad specular reflections, vary parquet roughness, and add fine world-space microtexture.
 - [x] Refine leather, brass, piano lacquer and decorative glass without changing emissions.
 - [x] Implement unchanged object/material assignment, lights, world, exposure and render settings checks; compare three matched views.
-- [ ] Verify runtime and inspect E1 against D and original artistic reference; approve before E2.
+- [x] Verify runtime (48873763371) and inspect E1 against D and original artistic reference; user approved E1.
 
-## Pass E2 — cinematic lighting (E1 materials held fixed)
-- [ ] Introduce warm localized sconce lights, subtle back-bar lighting and controlled table practicals.
-- [ ] Reduce broad ambient washes; design focused stage key and fill with performer placement in mind.
-- [ ] Preserve geometry and camera transforms; compare front, reverse, bar-overview and stage-medium views as appropriate.
+## Pass E2 — cinematic lighting (E1 non-emissive shaders held fixed)
+- [x] Implement warm localized sconces, back-bar lighting and table practicals.
+- [x] Implement independent 0–1 house and stage master dimmers and eight circuit trims; drive actual lights, world strength and fixture emissions.
+- [x] Implement reusable cue presets and evaluated-light independence/blackout checks.
+- [x] Replace broad ambient washes with controlled ceiling, stage key/fill, band and rim circuits.
+- [x] Implement protected geometry, non-emissive shader and fixed render-setting checks; submit four matched camera views plus house-only and stage-only front previews.
+- [ ] Confirm runtime checks, driven emission appearance, and visual cue results.
 - [ ] Approve lighting; track any necessary minor material correction separately.
 
 ## Pass E3 — cinematography
@@ -70,3 +73,5 @@ Pass B approved by user after successful run 48858855415. Pass C source `refine_
 Pass C approved by user following successful run 48860906127. Pass D source `refine_environment.py` (5e433880); workflow `.github/workflows/refine-environment.yml` (295f3444). Additive-only geometry: 48 generic period bottles, six shelf glasses, 11 single-rose arrangements and table tumblers, ten framed original abstract geometric artworks and ten decorative sconces, panel trim and ceiling ornament. Deterministic seed 1947. New materials are scoped to decor; existing shaders, light objects and camera transforms remain unchanged. Sconces are decorative only until Pass E; no new light sources. Shelf and tabletop checks are local bounds, not comprehensive collision detection. Workflow renders the exact Pass C bar-overview baseline, then three matched views. 30-minute cap and seven-day artifact retention. No generative rendering or Pika use. Pass E remains pending visual review.
 
 Pass D approved after successful run 48870729654. Pass E1 source `refine_materials_e1.py` (db09853c); workflow `.github/workflows/refine-materials-e1.yml` (2128b506). Twenty existing material datablocks are targeted; mesh assignment, existing emissions, light objects, world, exposure and preview settings held fixed. Proposed shader values are provisional scene-linear artistic choices; glass geometry is not changed (solid bottle geometry may still limit realism). No generative rendering or Pika usage. 30-minute cap, baseline artifact retained seven days. E2 and E3 pending E1 review.
+
+E1 approved by user after successful run 48873763371. E2 implementation `refine_lighting_e2.py` (7c96ff84), cue module `lighting_cues.py` (a7e957a7), workflow `.github/workflows/refine-lighting-e2.yml` (2064f7b2). House and stage master dimmers and eight subordinate circuit trims are Blender Scene custom properties with native drivers; no external plugin needed. Presets are provisional intensity fractions, not perceptually linear brightness. House also controls ambient/world and fixture emission. Ten sconce shades receive a dedicated copy of Ivory so piano keys stay non-emissive; existing non-emission shaders otherwise unchanged. Preview default last_dance house 32%, stage 80%; house-only and stage-only previews test independence. Runtime verification pending. Workflow cap 35 minutes; no generative/Pika usage. Optional arch remains a separate geometry decision.
