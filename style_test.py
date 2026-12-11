@@ -1,5 +1,5 @@
 """Opt-in conditioned inference. --prepare-only needs only numpy and Pillow."""
-import argparse, hashlib, json
+import argparse, hashlib, json, time, resource
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -11,6 +11,9 @@ p.add_argument("--prepare-only",action="store_true")
 p.add_argument("--device",choices=["cuda","cpu"],default="cuda")
 p.add_argument("--control-mode",choices=["dual","depth","edge"],default="dual")
 p.add_argument("--prompt-profile",choices=["baseline","stage"],default="baseline")
+p.add_argument("--reference",type=Path)
+p.add_argument("--reference-scale",type=float,default=.45)
+p.add_argument("--cpu-benchmark",action="store_true",help="Opt in to bounded higher quality CPU tests")
 p.add_argument("--seed",type=int,default=28461)
 p.add_argument("--depth-scale",type=float,default=.85)
 p.add_argument("--edge-scale",type=float,default=.65)
@@ -18,6 +21,16 @@ p.add_argument("--steps",type=int,default=28)
 p.add_argument("--width",type=int,default=768)
 p.add_argument("--base",default="stable-diffusion-v1-5/stable-diffusion-v1-5")
 a=p.parse_args()
+assert 0<=a.reference_scale<=1
+if a.reference: assert a.reference.is_file()
+started=time.monotonic()
+def memory():
+    stats={}
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        key,_,val=line.partition(":")
+        if key in ("MemTotal","MemAvailable","SwapTotal","SwapFree"): stats[key+"_kib"]=int(val.split()[0])
+    stats["peak_process_rss_kib"]=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return stats
 assert a.width%128==0, "Choose width divisible by 128 for exact 16:9 and 8-pixel latent alignment"
 height=a.width*9//16
 manifest=json.loads((a.source/"manifest.json").read_text())
@@ -53,13 +66,17 @@ models=[a.base,"lllyasviel/control_v11f1p_sd15_depth","lllyasviel/control_v11p_s
 selected={"dual":[0,1],"depth":[0],"edge":[1]}[a.control_mode]
 recipe={"prompt_profile":a.prompt_profile,"device":a.device,"control_mode":a.control_mode,"geometry_version":manifest.get("geometry_version"),"camera":a.camera,"source_sha256":{x.name:hashlib.sha256(x.read_bytes()).hexdigest() for x in paths},"models":[models[0]]+[models[i+1] for i in selected],"seed":a.seed,"resolution":[a.width,height],"steps":a.steps,"guidance_scale":6.5,"control_scales":[[a.depth_scale,a.edge_scale][i] for i in selected],"depth_transform":{"inverse_percentiles":[float(lo),float(hi)]},"prompt":prompt,"negative_prompt":negative,"status":"prepared"}
 def save(): (dest/"recipe.json").write_text(json.dumps(recipe,indent=2)+"\n")
+recipe["reference"]=None if not a.reference else {"sha256":hashlib.sha256(a.reference.read_bytes()).hexdigest(),"scale":a.reference_scale,"model":"h94/IP-Adapter","weight":"ip-adapter_sd15.bin"}
+recipe["memory_start"]=memory()
 save()
 if not a.prepare_only:
     import torch, diffusers
     from diffusers import ControlNetModel, StableDiffusionControlNetPipeline, UniPCMultistepScheduler
     if a.device=="cuda" and not torch.cuda.is_available(): raise SystemExit("GPU required; preparation complete. No inference attempted.")
-    if a.device=="cpu" and a.control_mode=="dual" and (a.width>512 or a.steps>15):
+    if a.device=="cpu" and a.control_mode=="dual" and (a.width>512 or a.steps>15) and not a.cpu_benchmark:
         raise SystemExit("CPU dual experiment limited to width <=512 and <=15 steps.")
+    if a.device=="cpu" and (a.width>768 or a.steps>28 or (a.width>512 and a.steps>10)):
+        raise SystemExit("CPU benchmark capped at 768px/10 steps or 512px/28 steps")
     dtype=torch.float16 if a.device=="cuda" else torch.float32
     controls=[ControlNetModel.from_pretrained(models[i+1],torch_dtype=dtype,low_cpu_mem_usage=True) for i in selected]
     pipe=StableDiffusionControlNetPipeline.from_pretrained(models[0],controlnet=controls if len(controls)>1 else controls[0],torch_dtype=dtype,low_cpu_mem_usage=True)
@@ -69,8 +86,26 @@ if not a.prepare_only:
         pipe.to("cpu")
         pipe.enable_attention_slicing("max")
     pipe.enable_vae_slicing()
-    result=pipe(prompt=prompt,negative_prompt=negative,image=[d,e] if len(selected)>1 else [d,e][selected[0]],width=a.width,height=height,num_inference_steps=a.steps,guidance_scale=6.5,controlnet_conditioning_scale=recipe["control_scales"] if len(selected)>1 else recipe["control_scales"][0],generator=torch.Generator(device="cpu").manual_seed(a.seed))
+    pipe.enable_vae_tiling()
+    extra={}
+    if a.reference:
+        import gc
+        pipe.load_ip_adapter("h94/IP-Adapter",subfolder="models",weight_name="ip-adapter_sd15.bin")
+        pipe.set_ip_adapter_scale(a.reference_scale)
+        if a.device=="cpu":
+            with torch.inference_mode():
+                embeds=pipe.prepare_ip_adapter_image_embeds(Image.open(a.reference).convert("RGB"),None,torch.device("cpu"),1,True)
+            pipe.image_encoder=None
+            gc.collect()
+            extra["ip_adapter_image_embeds"]=embeds
+        else:
+            extra["ip_adapter_image"]=Image.open(a.reference).convert("RGB")
+    recipe["memory_before_inference"]=memory()
+    save()
+    inference_started=time.monotonic()
+    result=pipe(prompt=prompt,negative_prompt=negative,image=[d,e] if len(selected)>1 else [d,e][selected[0]],width=a.width,height=height,num_inference_steps=a.steps,guidance_scale=6.5,controlnet_conditioning_scale=recipe["control_scales"] if len(selected)>1 else recipe["control_scales"][0],generator=torch.Generator(device="cpu").manual_seed(a.seed),**extra)
     result.images[0].save(dest/"candidate.png")
     recipe.update(status="candidate_requires_review",diffusers=diffusers.__version__,torch=torch.__version__,nsfw_flag=result.nsfw_content_detected)
+    recipe.update(memory_after_inference=memory(),inference_seconds=time.monotonic()-inference_started,total_seconds=time.monotonic()-started)
     save()
 print(dest)
