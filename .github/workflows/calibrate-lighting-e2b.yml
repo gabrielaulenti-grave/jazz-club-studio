@@ -1,0 +1,85 @@
+name: Lighting calibration — Pass E2b
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'calibrate_lighting_e2b.py'
+      - 'lighting_calibration.py'
+      - '.github/workflows/calibrate-lighting-e2b.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: calibration-e2b
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cinematic-lighting-E2
+          run-id: '48877470286'
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Install official Blender 4.2 LTS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pil libgl1 libx11-6 libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 libsm6
+          version=4.2.0
+          archive="blender-$version-linux-x64.tar.xz"
+          base=https://download.blender.org/release/Blender4.2
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 --max-time 300 -o "$archive" "$base/$archive"
+          curl --fail --location --retry 3 --max-time 60 -o checksums.txt "$base/blender-$version.sha256"
+          grep -F "$archive" checksums.txt | sha256sum --check
+          tar -xf "$archive"
+          echo "$RUNNER_TEMP/blender-$version-linux-x64" >> "$GITHUB_PATH"
+      - name: Verify Cycles CPU denoising
+        run: |
+          blender --version
+          blender -b --factory-startup --python-exit-code 1 --python-expr "import bpy; s=bpy.context.scene; s.render.engine='CYCLES'; s.cycles.device='CPU'; s.cycles.samples=2; s.cycles.use_denoising=True; s.cycles.denoiser='OPENIMAGEDENOISE'; s.render.resolution_x=64; s.render.resolution_y=64; s.render.resolution_percentage=100; bpy.ops.render.render(); print('CPU OIDN smoke test passed')"
+      - name: Calibrate dimmers and render comparisons
+        run: blender -b baseline/club-refined-E2.blend --python-exit-code 1 --python calibrate_lighting_e2b.py
+      - name: Validate and compare
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from PIL import Image,ImageDraw,ImageStat
+          p=Path("calibration-e2b-output");b=Path("baseline")
+          r=json.loads((p/"report.json").read_text())
+          old=json.loads((b/"report.json").read_text())
+          assert r["protected_unchanged"] and r["render_settings_unchanged"] and r["fixture_positions_unchanged"]
+          assert r["independent_table_test"] and r["table_fixture_count"]==11
+          assert r["mesh_count"]==old["mesh_count"]
+          assert r["cue_checks"]["blackout"]=={"table_w":0,"house_non_table_w":0,"stage_w":0}
+          assert set(r["renders"])=={"front","reverse","bar_overview","stage_medium","candidate_b","tables_low","tables_high","standin_original","standin_candidate","blackout"}
+          assert (p/"club-refined-E2b.blend").stat().st_size>0
+          def sheet(name,rows):
+              im=Image.new("RGB",(1920,560*len(rows)),(24,24,24));d=ImageDraw.Draw(im)
+              for i,row in enumerate(rows):
+                  for j,(label,path) in enumerate(row):
+                      a=Image.open(path).convert("RGB");assert a.size==(960,540)
+                      d.text((j*960+5,i*560+3),label,fill="white")
+                      im.paste(a,(j*960,i*560+20))
+              im.save(p/name,quality=95)
+          sheet("comparison.jpg",[[("E2 / "+n,b/(n+".png")),("E2b candidate A / "+n,p/(n+".png"))] for n in ("front","reverse","bar_overview","stage_medium")])
+          sheet("calibration.jpg",[[("House 50%, tables 45%",p/"front.png"),("House 55%, tables 45%",p/"candidate_b.png")],[("House 50%, tables 30%",p/"tables_low.png"),("House 50%, tables 60%",p/"tables_high.png")]])
+          sheet("standin.jpg",[[("Original E2",p/"standin_original.png"),("Candidate A",p/"standin_candidate.png")]])
+          black=Image.open(p/"blackout.png").convert("RGB")
+          stats=ImageStat.Stat(black)
+          r["blackout_image"]={"mean_rgb":stats.mean,"max_rgb":[v[1] for v in black.getextrema()]}
+          assert max(r["blackout_image"]["max_rgb"])<=2, r["blackout_image"]
+          (p/"report.json").write_text(json.dumps(r,indent=2))
+          print(json.dumps(r,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighting-calibration-E2b
+          path: calibration-e2b-output/
+          retention-days: 7
+          if-no-files-found: warn
