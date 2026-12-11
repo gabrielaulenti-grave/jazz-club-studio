@@ -1,0 +1,46 @@
+name: Style smoke test
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/style-smoke.yml'
+permissions:
+  contents: read
+concurrency:
+  group: style-smoke
+  cancel-in-progress: true
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender and build reference
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender xvfb libgl1-mesa-dri python3-numpy
+          PYTHONPATH=/usr/lib/python3/dist-packages xvfb-run -a blender -b --factory-startup --python-exit-code 1 --python build.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU inference dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
+          python -m pip install diffusers==0.35.1 transformers==4.56.2 accelerate==1.10.1 numpy pillow safetensors
+      - name: Generate one low-resolution depth-conditioned candidate
+        timeout-minutes: 10
+        run: |
+          python style_test.py --source output --camera front --destination style-output --device cpu --control-mode depth --width 512 --steps 10
+          test -s style-output/front/candidate.png
+          cp output/front.png style-output/front/source.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: style-smoke
+          path: style-output/
+          retention-days: 7
+          if-no-files-found: warn
