@@ -8,6 +8,8 @@ p.add_argument("--source",type=Path,default=Path("output"))
 p.add_argument("--camera",default="front")
 p.add_argument("--destination",type=Path,default=Path("style-output"))
 p.add_argument("--prepare-only",action="store_true")
+p.add_argument("--device",choices=["cuda","cpu"],default="cuda")
+p.add_argument("--control-mode",choices=["dual","depth","edge"],default="dual")
 p.add_argument("--seed",type=int,default=28461)
 p.add_argument("--depth-scale",type=float,default=.85)
 p.add_argument("--edge-scale",type=float,default=.65)
@@ -40,19 +42,25 @@ views={"front":"wide frontal view toward the curved stage, grand piano on left, 
 prompt+=", "+views.get(a.camera,"oblique view of the club")
 negative="people, microphone, microphone stand, upright bass, double bass, trumpet, music stand, extra rooms, extra doors, mirrored architecture, missing columns, warped furniture, changed layout, text, watermark, illustration, cartoon"
 models=[a.base,"lllyasviel/control_v11f1p_sd15_depth","lllyasviel/control_v11p_sd15_canny"]
-recipe={"geometry_version":manifest.get("geometry_version"),"camera":a.camera,"source_sha256":{x.name:hashlib.sha256(x.read_bytes()).hexdigest() for x in paths},"models":models,"seed":a.seed,"resolution":[a.width,height],"steps":a.steps,"guidance_scale":6.5,"control_scales":[a.depth_scale,a.edge_scale],"depth_transform":{"inverse_percentiles":[float(lo),float(hi)]},"prompt":prompt,"negative_prompt":negative,"status":"prepared"}
+selected={"dual":[0,1],"depth":[0],"edge":[1]}[a.control_mode]
+recipe={"device":a.device,"control_mode":a.control_mode,"geometry_version":manifest.get("geometry_version"),"camera":a.camera,"source_sha256":{x.name:hashlib.sha256(x.read_bytes()).hexdigest() for x in paths},"models":[models[0]]+[models[i+1] for i in selected],"seed":a.seed,"resolution":[a.width,height],"steps":a.steps,"guidance_scale":6.5,"control_scales":[[a.depth_scale,a.edge_scale][i] for i in selected],"depth_transform":{"inverse_percentiles":[float(lo),float(hi)]},"prompt":prompt,"negative_prompt":negative,"status":"prepared"}
 def save(): (dest/"recipe.json").write_text(json.dumps(recipe,indent=2)+"\n")
 save()
 if not a.prepare_only:
     import torch, diffusers
     from diffusers import ControlNetModel, StableDiffusionControlNetPipeline, UniPCMultistepScheduler
-    if not torch.cuda.is_available(): raise SystemExit("GPU required; preparation complete. No inference attempted.")
-    controls=[ControlNetModel.from_pretrained(x,torch_dtype=torch.float16) for x in models[1:]]
-    pipe=StableDiffusionControlNetPipeline.from_pretrained(models[0],controlnet=controls,torch_dtype=torch.float16)
+    if a.device=="cuda" and not torch.cuda.is_available(): raise SystemExit("GPU required; preparation complete. No inference attempted.")
+    if a.device=="cpu" and a.control_mode=="dual": raise SystemExit("CPU smoke test supports one ControlNet to limit memory.")
+    dtype=torch.float16 if a.device=="cuda" else torch.float32
+    controls=[ControlNetModel.from_pretrained(models[i+1],torch_dtype=dtype) for i in selected]
+    pipe=StableDiffusionControlNetPipeline.from_pretrained(models[0],controlnet=controls if len(controls)>1 else controls[0],torch_dtype=dtype)
     pipe.scheduler=UniPCMultistepScheduler.from_config(pipe.scheduler.config)
-    pipe.enable_model_cpu_offload()
+    if a.device=="cuda": pipe.enable_model_cpu_offload()
+    else:
+        pipe.to("cpu")
+        pipe.enable_attention_slicing("max")
     pipe.enable_vae_slicing()
-    result=pipe(prompt=prompt,negative_prompt=negative,image=[d,e],width=a.width,height=height,num_inference_steps=a.steps,guidance_scale=6.5,controlnet_conditioning_scale=[a.depth_scale,a.edge_scale],generator=torch.Generator(device="cpu").manual_seed(a.seed))
+    result=pipe(prompt=prompt,negative_prompt=negative,image=[d,e] if len(selected)>1 else [d,e][selected[0]],width=a.width,height=height,num_inference_steps=a.steps,guidance_scale=6.5,controlnet_conditioning_scale=recipe["control_scales"] if len(selected)>1 else recipe["control_scales"][0],generator=torch.Generator(device="cpu").manual_seed(a.seed))
     result.images[0].save(dest/"candidate.png")
     recipe.update(status="candidate_requires_review",diffusers=diffusers.__version__,torch=torch.__version__,nsfw_flag=result.nsfw_content_detected)
     save()
