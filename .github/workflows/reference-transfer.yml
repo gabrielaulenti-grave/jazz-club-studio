@@ -5,6 +5,8 @@ on:
     paths:
       - 'references/original-front.png'
       - 'references/original-front.jpg'
+      - '*.png'
+      - '.github/workflows/reference-transfer.yml'
 permissions:
   contents: read
   actions: read
@@ -26,7 +28,13 @@ jobs:
           mkdir -p results
           if test -s references/original-front.png; then cp references/original-front.png results/reference.png
           elif test -s references/original-front.jpg; then cp references/original-front.jpg results/reference.png
-          else echo 'Upload original-front.png or original-front.jpg to references/'; exit 1; fi
+          else
+            shopt -s nullglob nocaseglob
+            images=(*.png)
+            if test "${#images[@]}" -ne 1; then echo "Expected exactly one root PNG; found ${#images[@]}"; exit 1; fi
+            cp -- "${images[0]}" results/reference.png
+            echo "Using root reference: ${images[0]}"
+          fi
           sha256sum results/reference.png
       - uses: actions/download-artifact@v4
         with:
