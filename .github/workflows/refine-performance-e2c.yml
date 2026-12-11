@@ -1,0 +1,84 @@
+name: Performance lighting — Pass E2c
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'refine_performance_e2c.py'
+      - 'performance_cues.py'
+      - '.github/workflows/refine-performance-e2c.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: performance-e2c
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lighting-calibration-E2b
+          run-id: '48880760121'
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Install official Blender 4.2 LTS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pil libgl1 libx11-6 libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 libsm6
+          version=4.2.0
+          archive="blender-$version-linux-x64.tar.xz"
+          base=https://download.blender.org/release/Blender4.2
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 --max-time 300 -o "$archive" "$base/$archive"
+          curl --fail --location --retry 3 --max-time 60 -o checksums.txt "$base/blender-$version.sha256"
+          grep -F "$archive" checksums.txt | sha256sum --check
+          tar -xf "$archive"
+          echo "$RUNNER_TEMP/blender-$version-linux-x64" >> "$GITHUB_PATH"
+      - name: Verify Cycles CPU denoising
+        run: |
+          blender --version
+          blender -b --factory-startup --python-exit-code 1 --python-expr "import bpy; s=bpy.context.scene; s.render.engine='CYCLES'; s.cycles.device='CPU'; s.cycles.samples=2; s.cycles.use_denoising=True; s.cycles.denoiser='OPENIMAGEDENOISE'; s.render.resolution_x=64; s.render.resolution_y=64; s.render.resolution_percentage=100; bpy.ops.render.render(); print('CPU OIDN smoke test passed')"
+      - name: Build performer lighting and render controlled comparisons
+        run: blender -b baseline/club-refined-E2b.blend --python-exit-code 1 --python refine_performance_e2c.py
+      - name: Validate and compare
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from PIL import Image,ImageDraw,ImageStat
+          p=Path("performance-e2c-output");b=Path("baseline")
+          r=json.loads((p/"report.json").read_text());old=json.loads((b/"report.json").read_text())
+          assert r["protected_unchanged"] and r["render_settings_unchanged"] and r["temporary_proxies_removed"]
+          assert r["house_drivers_unchanged"] and r["emission_drivers_unchanged"] and r["independent_table_test"]
+          assert r["stage_light_count"]==15 and r["house_and_table_light_count"]==43 and r["total_lights"]==58
+          assert r["individual_trim_tests"]==13 and r["mesh_count"]==old["mesh_count"]
+          assert r["cue_checks"]["blackout"]=={"table_w":0,"house_w":0,"stage_w":0}
+          assert r["cue_checks"]["performance"]["table_w"]==495
+          assert set(r["renders"])=={"ensemble_before","ensemble_after","lilly_before","lilly_after","pianist_after","trumpeter_after","bassist_after","drummer_after","front","reverse","stage_medium","blackout"}
+          assert (p/"club-refined-E2c.blend").stat().st_size>0
+          def sheet(name,rows):
+              im=Image.new("RGB",(1920,560*len(rows)),(24,24,24));d=ImageDraw.Draw(im)
+              for i,row in enumerate(rows):
+                  for j,(label,path) in enumerate(row):
+                      a=Image.open(path).convert("RGB");assert a.size==(960,540)
+                      d.text((j*960+5,i*560+3),label,fill="white");im.paste(a,(j*960,i*560+20))
+              im.save(p/name,quality=95)
+          sheet("performer_comparison.jpg",[[("E2b ensemble",p/"ensemble_before.png"),("E2c ensemble",p/"ensemble_after.png")],[("E2b Lilly proxy",p/"lilly_before.png"),("E2c Lilly proxy",p/"lilly_after.png")]])
+          sheet("musician_details.jpg",[[("Pianist",p/"pianist_after.png"),("Trumpeter",p/"trumpeter_after.png")],[("Bassist",p/"bassist_after.png"),("Drummer",p/"drummer_after.png")]])
+          sheet("venue_comparison.jpg",[[("E2b candidate B",b/"candidate_b.png"),("E2c performance",p/"front.png")]])
+          black=Image.open(p/"blackout.png").convert("RGB");stats=ImageStat.Stat(black)
+          r["blackout_image"]={"mean_rgb":stats.mean,"max_rgb":[v[1] for v in black.getextrema()]}
+          assert max(r["blackout_image"]["max_rgb"])<=2, r["blackout_image"]
+          (p/"report.json").write_text(json.dumps(r,indent=2))
+          print(json.dumps(r,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-lighting-E2c
+          path: performance-e2c-output/
+          retention-days: 7
+          if-no-files-found: warn
