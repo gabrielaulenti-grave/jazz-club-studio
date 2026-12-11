@@ -8,12 +8,16 @@ manifest=json.loads((p/"manifest.json").read_text())
 cfg=json.loads(Path("scene.json").read_text())
 assert set(manifest["cameras"])==set(cfg["cameras"])
 ids={int(i) for i in manifest["objects"]}
-if manifest.get("geometry_version")=="0.4":
+if tuple(map(int,manifest["geometry_version"].split("."))) >= (0,4):
     portable=("microphone","upright bass","bass neck","bass endpin","music stand","trumpeter","trumpet")
     forbidden=[name for name in manifest["objects"].values() if any(term in name.lower() for term in portable)]
     assert not forbidden, "Portable props in master scene: "+str(forbidden)
     assert any("Grand piano body" in n for n in manifest["objects"].values())
     assert any("Bass drum" in n for n in manifest["objects"].values())
+if manifest["geometry_version"]=="0.7":
+    assert manifest["layout"]==cfg
+    for prefix in ("Dance floor parquet plank","Ceiling medallion","Door pull handle","Bar counter raised panel","Grand piano lid","Piano keyboard white key","Bass drum head","Cymbal stand tripod"):
+        assert any(n.startswith(prefix) for n in manifest["objects"].values()),prefix+" missing"
 names=list(cfg["cameras"])
 sheet=Image.new("RGB",(1280,204*len(names)),(32,32,32))
 draw=ImageDraw.Draw(sheet)
