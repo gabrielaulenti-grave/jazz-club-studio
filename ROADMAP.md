@@ -62,11 +62,24 @@ All v0.5 candidates use the same seed 28461, 512x288, 10 steps, identical source
 - [x] Extend style_review.py to dance floor, bar, entrance and columns, with reverse-specific human review criteria.
 - [x] Add reverse/bar prompt describing established geometry rather than stage-facing objects.
 - [x] Submit style-refine.yml: reuse archived balanced dual candidate, compare strong and edge-biased front variants and generate reverse pilot with existing balanced configuration.
-- [ ] Verify all three new candidates and recipe checks; compare region crops, edge precision AND recall, and visual object identity.
-- [ ] Evaluate reverse pilot for centered doors, bar to viewer-left, dance floor proportions and consistency of materials versus front.
-- [ ] Select configuration after visual review, not on edge metrics alone.
-- [ ] If retained instrument details remain weak, refine Blender meshes as separate geometry version and rerun controlled baseline before changing inference resolution.
+- [x] Verify v0.6 workflow #1 (48791771310) and review candidates; strong and edge-biased improved instrument edge alignment.
+- [x] Evaluate reverse pilot: correct bar side and broadly consistent floor/furniture, but door and ceiling identity still imperfect.
+- [x] Select provisional frontal edge-biased configuration (.75/1.0); no final semantic approval.
+- [x] Implement separate v0.7 geometry revision and submit controlled geometry-only comparisons before changing inference resolution.
 - [ ] Run a limited higher-quality experiment after geometry acceptance; 768x432 / 28 steps requires GPU or a separately benchmarked CPU configuration.
 - [ ] Validate remaining cameras with selected configuration; approve replacement references only after cross-view review.
 
 The v0.6 workflow is capped at 35 minutes and downloads existing v0.4/v0.5 artifacts rather than rendering geometry again. Frontal prompt and input hashes are held constant; reverse is a pilot (not a claim that the winning v0.6 strength is known). All candidates remain pending semantic approval. No Pika or separately paid generation service.
+
+## v0.7 — Detailed permanent set and geometry ablation
+- [x] Preserve scene.json dimensions and camera definitions; add fixed basketweave parquet, ceiling trim and three fixtures, decorative doors and paneled bar.
+- [x] Improve recognizable piano and drum geometry; keep portable props excluded.
+- [x] Extend QA to require new mesh families and enforce prop exclusions across geometry versions; include ceiling and new detail regions in candidate diagnostics.
+- [x] Submit combined structural rendering and geometry-only inference workflow; validate seven camera transforms against archived v0.4.
+- [ ] Verify v0.7 structural output, inspect contact sheet and native scene.
+- [ ] Inspect front and reverse geometry-only candidates against v0.6 archived outputs.
+- [ ] Verify no unacceptable visual changes; decide whether to tune edge preprocessing or meshes before raising resolution.
+- [ ] Benchmark higher-quality inference (first modest CPU step-count increase, then higher resolution if memory/runtime permits); only then expand remaining cameras.
+- [ ] Approve consistent seven-view canonical photographic references; mobile preview and Pika integration remain pending.
+
+The v0.7 comparison holds inference settings fixed per view: front uses v0.6 edge-biased (.75/1), reverse uses v0.6 balanced (.85/.65), both seed 28461, 512x288, 10 steps, unchanged prompts. The only intended independent variable is geometry (including resulting conditioning maps). Model revisions and some dependencies are not pinned; exact bitwise repeatability is not guaranteed. The rendering job is capped at 20 minutes; the optional comparison job at 30 minutes, and uses archived v0.4 and v0.6 artifacts with seven-day retention. No separate GPU service or Pika usage. New permanent details are provisional artistic decisions, not measured from the original generated references.
