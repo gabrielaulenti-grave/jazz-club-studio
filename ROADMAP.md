@@ -34,9 +34,24 @@ Style preparation: python style_test.py --source output --camera front --prepare
 - [x] Remove microphone, upright bass and music stand from master set; retain piano and drum kit
 - [x] Update style prompts and add portable-prop regression checks
 - [x] Add automatic model-free conditioning preparation for seven cameras
-- [ ] Verify v0.4 full render and conditioning artifact (workflow #12)
+- [x] Verify v0.4 full render and conditioning artifact (workflow #12)
 - [x] Add one-shot CPU depth-only style smoke test (512x288, 10 steps, 18-minute job cap)
-- [ ] Inspect actual smoke-test output, if successful; not a final reference
+- [x] Inspect actual smoke-test output: perspective and foreground promising; stage and instruments replaced by sofa, reject as canonical
 - [ ] Compare dual depth/edge GPU conditioning after a suitable environment is available
 
 CPU test is an intentionally limited feasibility experiment. GitHub hosted runner minutes count against the account's allowance; no separate paid provider or Pika usage. It runs when its workflow is changed or manually dispatched, not on ordinary scene commits. Architecture approval remains pending.
+
+
+## v0.5 controlled identity-preservation experiments
+- [x] Preserve v0.4 architecture and exact baseline source maps; validate hashes and flat-color pixel equivalence
+- [x] Add optional stage-focused prompt, retaining unchanged baseline prompt for controlled comparisons
+- [x] Enable bounded CPU dual-ControlNet trial at 512x288, 10 steps
+- [x] Implement object-region crops, edge alignment diagnostics and explicit human semantic-review checklist
+- [x] Submit edge-only (0.85), dual (0.85/0.65), dual with stage prompt (0.85/0.65)
+- [ ] Verify comparison workflow and inspect each candidate
+- [ ] Test strong dual (1.0/1.0) and edge-biased dual (0.75/1.0) only if first results warrant further runner time
+- [ ] Approve one frontal candidate: raised curved stage, piano audience-left, drums audience-right, curtains, clear center, no sofa on stage, no displaced architecture or portable props
+- [ ] Generate reverse and other cameras with selected configuration; evaluate cross-view consistency
+- [ ] Increase inference quality and resolution only after acceptance
+
+All v0.5 candidates use the same seed 28461, 512x288, 10 steps, identical source maps and baseline model family; stage-prompt variant changes prompt profile only relative to balanced dual. Comparison downloads the prior private repository artifacts (7-day retention); use workflow inputs to supply a matching newer render/baseline if necessary. CPU dual may fail on memory/time. A 35-minute job cap and sequential variant limits bound runner usage; no Pika credits or separate provider. Numeric edge and luminance measurements are diagnostic proxies, not proof of object identity. A human must approve semantic criteria. Model repository revisions and some dependencies remain unpinned; exact future bitwise reproducibility is not guaranteed.
