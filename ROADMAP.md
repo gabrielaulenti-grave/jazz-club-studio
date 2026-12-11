@@ -83,3 +83,17 @@ The v0.6 workflow is capped at 35 minutes and downloads existing v0.4/v0.5 artif
 - [ ] Approve consistent seven-view canonical photographic references; mobile preview and Pika integration remain pending.
 
 The v0.7 comparison holds inference settings fixed per view: front uses v0.6 edge-biased (.75/1), reverse uses v0.6 balanced (.85/.65), both seed 28461, 512x288, 10 steps, unchanged prompts. The only intended independent variable is geometry (including resulting conditioning maps). Model revisions and some dependencies are not pinned; exact bitwise repeatability is not guaranteed. The rendering job is capped at 20 minutes; the optional comparison job at 30 minutes, and uses archived v0.4 and v0.6 artifacts with seven-day retention. No separate GPU service or Pika usage. New permanent details are provisional artistic decisions, not measured from the original generated references.
+
+## v0.8 — Master photographic reference and material conditioning
+- [x] v0.7 render and paired inference workflow #17 (48794859579) passed camera and recipe checks; photographic approval remains pending.
+- [x] Implement optional IP-Adapter SD1.5 reference conditioning with reference SHA256, strength and model metadata.
+- [x] Implement CPU reference embedding precomputation and release image encoder before denoising; runtime validation pending.
+- [x] Record peak RSS, system RAM/swap snapshots and elapsed inference time; enable VAE tiling.
+- [x] Submit bounded 512x288 10/28-step and conditional 640x360 10-step master reference profiling workflow.
+- [ ] Inspect actual memory and visual quality results; test 768x432 only if measured headroom permits.
+- [ ] Approve frontal master image and preserve exact bytes/hash.
+- [ ] Run reverse baseline and IP-Adapter strength ablation with same geometry, seed, prompt and resolution; validate memory and semantic identity.
+- [ ] Consider reverse master for surfaces absent from front; avoid chaining generated views.
+- [ ] Approve seven-view canonical set before Pika production.
+
+Profiling job cap 50 minutes. Intermediate resolution is skipped if peak process RSS exceeds 75% of reported physical RAM; this is a heuristic, not a guarantee against OOM. Reference conditioning remains opt-in and unverified. CPU higher-resolution runs are limited to 10 steps until benchmarked. No Pika usage. Archived v0.7 render expires after seven days; regenerate or update artifact source when needed.
