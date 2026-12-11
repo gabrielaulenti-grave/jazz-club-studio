@@ -1,0 +1,77 @@
+name: Reference transfer pilot
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'references/original-front.png'
+      - 'references/original-front.jpg'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: reference-transfer
+  cancel-in-progress: true
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate original reference
+        run: |
+          mkdir -p results
+          if test -s references/original-front.png; then cp references/original-front.png results/reference.png
+          elif test -s references/original-front.jpg; then cp references/original-front.jpg results/reference.png
+          else echo 'Upload original-front.png or original-front.jpg to references/'; exit 1; fi
+          sha256sum results/reference.png
+      - uses: actions/download-artifact@v4
+        with:
+          name: club-render
+          run-id: '48794859579'
+          github-token: ${{ github.token }}
+          path: output
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
+          python -m pip install diffusers==0.35.1 transformers==4.56.2 accelerate==1.10.1 numpy pillow safetensors
+      - name: Matched baseline and reference pilot
+        timeout-minutes: 25
+        run: |
+          for variant in baseline reference; do
+            args=()
+            if test "$variant" = reference; then args=(--reference results/reference.png --reference-scale .45); fi
+            /usr/bin/time -v -o "results/$variant.time" python style_test.py --source output --camera reverse --destination "results/$variant" --device cpu --control-mode dual --depth-scale .85 --edge-scale .65 --prompt-profile stage --width 512 --steps 10 "${args[@]}"
+            python style_review.py --source output --camera reverse --candidate "results/$variant/reverse/candidate.png" --destination "results/review-$variant"
+          done
+      - name: Assemble comparison
+        if: always()
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          from PIL import Image,ImageDraw
+          p=Path("results")
+          sheet=Image.new("RGB",(1024,608),(25,25,25));d=ImageDraw.Draw(sheet)
+          for i,(label,f) in enumerate([("Original style reference",p/"reference.png"),("Blender reverse",Path("output/reverse.png")),("No reference",p/"baseline/reverse/candidate.png"),("IP-Adapter .45",p/"reference/reverse/candidate.png")]):
+              x=i%2*512;y=i//2*304
+              d.text((x+4,y+2),label,fill="white")
+              if f.exists(): sheet.paste(Image.open(f).convert("RGB").resize((512,288)),(x,y+16))
+          sheet.save(p/"comparison.jpg")
+          a,b=[json.loads((p/v/"reverse/recipe.json").read_text()) for v in ("baseline","reference")]
+          for k in ("models","seed","resolution","steps","control_scales","source_sha256","prompt","negative_prompt"): assert a[k]==b[k],k
+          assert a["reference"] is None and b["reference"]["scale"]==.45
+          assert a["status"]==b["status"]=="candidate_requires_review"
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reference-transfer-pilot
+          path: results/
+          retention-days: 7
