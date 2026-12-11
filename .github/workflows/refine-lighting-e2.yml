@@ -1,0 +1,89 @@
+name: Cinematic lighting — Pass E2
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'refine_lighting_e2.py'
+      - 'lighting_cues.py'
+      - '.github/workflows/refine-lighting-e2.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: lighting-e2
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: photographic-materials-E1
+          run-id: '48873763371'
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Install official Blender 4.2 LTS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pil libgl1 libx11-6 libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 libsm6
+          version=4.2.0
+          archive="blender-$version-linux-x64.tar.xz"
+          base=https://download.blender.org/release/Blender4.2
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 --max-time 300 -o "$archive" "$base/$archive"
+          curl --fail --location --retry 3 --max-time 60 -o checksums.txt "$base/blender-$version.sha256"
+          grep -F "$archive" checksums.txt | sha256sum --check
+          tar -xf "$archive"
+          echo "$RUNNER_TEMP/blender-$version-linux-x64" >> "$GITHUB_PATH"
+      - name: Verify Cycles CPU denoising
+        run: |
+          blender --version
+          blender -b --factory-startup --python-exit-code 1 --python-expr "import bpy; s=bpy.context.scene; s.render.engine='CYCLES'; s.cycles.device='CPU'; s.cycles.samples=2; s.cycles.use_denoising=True; s.cycles.denoiser='OPENIMAGEDENOISE'; s.render.resolution_x=64; s.render.resolution_y=64; s.render.resolution_percentage=100; bpy.ops.render.render(); print('CPU OIDN smoke test passed')"
+      - name: Render matched E1 stage-medium baseline
+        run: blender -b baseline/club-refined-E1.blend --python-exit-code 1 --python-expr "import bpy; from pathlib import Path; s=bpy.context.scene; s.camera=bpy.data.objects['stage_medium']; s.render.filepath=str(Path('baseline/stage_medium.png').resolve()); bpy.ops.render.render(write_still=True)"
+      - name: Build dimmer rig and render cues
+        run: blender -b baseline/club-refined-E1.blend --python-exit-code 1 --python refine_lighting_e2.py
+      - name: Validate and compare
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from PIL import Image,ImageDraw
+          p=Path("lighting-e2-output")
+          r=json.loads((p/"report.json").read_text())
+          old=json.loads(Path("baseline/report.json").read_text())
+          assert r["protected_unchanged"] and r["material_coverage"]==r["mesh_count"]
+          assert r["non_emission_materials_unchanged"] and r["render_settings_unchanged"]
+          assert r["sconce_material_exceptions"]==10 and len(r["lights"])==48
+          assert r["cue_checks"]["house_only"]["stage_w"]==0
+          assert r["cue_checks"]["stage_only"]["house_w"]==0
+          assert r["cue_checks"]["blackout"]=={"house_w":0,"stage_w":0}
+          assert set(r["renders"])=={"front","reverse","bar_overview","stage_medium","house_only","stage_only"}
+          assert r["mesh_count"]==old["mesh_count"]
+          assert (p/"club-refined-E2.blend").stat().st_size>0
+          sheet=Image.new("RGB",(1920,2240),(24,24,24));d=ImageDraw.Draw(sheet)
+          for i,name in enumerate(("front","reverse","bar_overview","stage_medium")):
+              for j,(label,root) in enumerate((("Baseline",Path("baseline")),("Refined",p))):
+                  im=Image.open(root/(name+".png")).convert("RGB")
+                  assert im.size==(960,540) and any(b-a>30 for a,b in im.getextrema())
+                  d.text((j*960+5,i*560+3),name+" / "+label,fill="white")
+                  sheet.paste(im,(j*960,i*560+20))
+          sheet.save(p/"comparison.jpg",quality=95)
+          cues=Image.new("RGB",(1920,1120),(24,24,24));d=ImageDraw.Draw(cues)
+          for i,name in enumerate(("front","house_only","stage_only")):
+              im=Image.open(p/(name+".png")).convert("RGB")
+              assert im.size==(960,540)
+              x=(i%2)*960;y=(i//2)*560
+              d.text((x+5,y+3),name,fill="white");cues.paste(im,(x,y+20))
+          cues.save(p/"cues.jpg",quality=95)
+          print(json.dumps(r,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cinematic-lighting-E2
+          path: lighting-e2-output/
+          retention-days: 7
+          if-no-files-found: warn
