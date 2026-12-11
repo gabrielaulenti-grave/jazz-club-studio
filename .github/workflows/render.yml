@@ -1,6 +1,11 @@
 name: Render club
 on:
   workflow_dispatch:
+    inputs:
+      compare_geometry:
+        description: Run bounded geometry-only inference comparison
+        type: boolean
+        default: false
   push:
     paths:
       - 'build.py'
@@ -10,6 +15,10 @@ on:
       - '.github/workflows/render.yml'
 permissions:
   contents: read
+  actions: read
+concurrency:
+  group: club-render-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   render:
     runs-on: ubuntu-24.04
@@ -43,3 +52,103 @@ jobs:
           path: output/
           retention-days: 7
           if-no-files-found: error
+  geometry-comparison:
+    needs: render
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.compare_geometry) || (github.event_name == 'push' && contains(github.event.head_commit.message, 'v0.7 validation')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: club-render
+          path: output
+      - uses: actions/download-artifact@v4
+        with:
+          name: style-refinement-v06
+          run-id: '48791771310'
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/download-artifact@v4
+        with:
+          name: club-render
+          run-id: '48701031054'
+          github-token: ${{ github.token }}
+          path: old-geometry
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install matching CPU inference dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
+          python -m pip install diffusers==0.35.1 transformers==4.56.2 accelerate==1.10.1 numpy pillow safetensors
+      - name: Check unchanged camera geometry
+        run: |
+          python - <<'PY'
+          import json,numpy as np
+          from pathlib import Path
+          a=json.loads(Path("old-geometry/manifest.json").read_text())
+          b=json.loads(Path("output/manifest.json").read_text())
+          assert a["geometry_version"]=="0.4" and b["geometry_version"]=="0.7"
+          assert a["cameras"].keys()==b["cameras"].keys()
+          for name,c in a["cameras"].items():
+              d=b["cameras"][name]
+              assert c["lens_mm"]==d["lens_mm"] and c["resolution"]==d["resolution"]
+              assert np.allclose(c["matrix_world"],d["matrix_world"],atol=1e-5),name
+          print("All seven camera transforms and lens settings unchanged.")
+          PY
+      - name: Front geometry-only experiment
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          python style_test.py --source output --camera front --destination geometry-results/new --device cpu --control-mode dual --depth-scale .75 --edge-scale 1 --prompt-profile stage --width 512 --steps 10
+          python style_review.py --source output --camera front --candidate geometry-results/new/front/candidate.png --destination geometry-results/review-new/front
+      - name: Reverse geometry-only experiment
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          python style_test.py --source output --camera reverse --destination geometry-results/new --device cpu --control-mode dual --depth-scale .85 --edge-scale .65 --prompt-profile stage --width 512 --steps 10
+          python style_review.py --source output --camera reverse --candidate geometry-results/new/reverse/candidate.png --destination geometry-results/review-new/reverse
+      - name: Compare old and new with identical inference settings
+        if: always()
+        run: |
+          python - <<'PY'
+          import json,shutil,hashlib
+          from pathlib import Path
+          from PIL import Image,ImageDraw
+          root=Path("geometry-results");root.mkdir(exist_ok=True)
+          sheet=Image.new("RGB",(1024,1216),(24,24,24)); d=ImageDraw.Draw(sheet)
+          summary={}
+          for row,(cam,variant) in enumerate([("front","edge-biased"),("reverse","reverse-pilot")]):
+              old=Path("previous")/variant/cam
+              new=root/"new"/cam
+              good=(old/"recipe.json").is_file() and (new/"recipe.json").is_file()
+              if good:
+                  a=json.loads((old/"recipe.json").read_text());b=json.loads((new/"recipe.json").read_text())
+                  keys=("models","seed","resolution","steps","guidance_scale","prompt_profile","control_mode","control_scales","camera","prompt","negative_prompt","torch","diffusers")
+                  good=all(a.get(k)==b.get(k) for k in keys) and b.get("status")=="candidate_requires_review"
+                  good=good and a["geometry_version"]=="0.4" and b["geometry_version"]=="0.7"
+                  good=good and all(hashlib.sha256((Path("output")/n).read_bytes()).hexdigest()==h for n,h in b["source_sha256"].items())
+              if old.is_dir(): shutil.copytree(old,root/"old"/cam,dirs_exist_ok=True)
+              for col,(label,path) in enumerate([("v0.4 Blender",Path("old-geometry")/(cam+".png")),("v0.7 Blender",Path("output")/(cam+".png")),("v0.4 candidate",old/"candidate.png"),("v0.7 candidate",new/"candidate.png")]):
+                  x=(col%2)*512;y=(row*2+col//2)*304
+                  d.text((x+4,y+2),cam+" / "+label,fill="white")
+                  if path.is_file(): sheet.paste(Image.open(path).convert("RGB").resize((512,288)),(x,y+16))
+                  else: d.text((x+10,y+50),"Missing",fill="white")
+              summary[cam]={"matching_inference_recipe":bool(good),"candidate":(new/"candidate.png").is_file(),"review":(root/"review-new"/cam/"metrics.json").is_file(),"semantic_status":"pending"}
+          sheet.save(root/"comparison.jpg",quality=94)
+          (root/"summary.json").write_text(json.dumps(summary,indent=2))
+          print(summary)
+          assert all(x["matching_inference_recipe"] and x["candidate"] and x["review"] for x in summary.values()),"Incomplete or uncontrolled comparison"
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: geometry-comparison-v07
+          path: geometry-results/
+          retention-days: 7
+          if-no-files-found: warn
