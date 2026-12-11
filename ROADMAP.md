@@ -97,3 +97,9 @@ The v0.7 comparison holds inference settings fixed per view: front uses v0.6 edg
 - [ ] Approve seven-view canonical set before Pika production.
 
 Profiling job cap 50 minutes. Intermediate resolution is skipped if peak process RSS exceeds 75% of reported physical RAM; this is a heuristic, not a guarantee against OOM. Reference conditioning remains opt-in and unverified. CPU higher-resolution runs are limited to 10 steps until benchmarked. No Pika usage. Archived v0.7 render expires after seven days; regenerate or update artifact source when needed.
+
+### Reference pilot compatibility retest
+- [x] Diagnose run 48815171505: IP-Adapter loader incompatible with SlicedAttnProcessor; no OOM established.
+- [x] Preserve native UNet attention, slice ControlNets separately, record initialization memory snapshots and validate shortened reverse prompts.
+- [x] Submit matched baseline/reference retest at 512x288, 10 steps, reference scale .45.
+- [ ] Verify runtime compatibility, memory headroom and visual comparison; no production approval yet.
