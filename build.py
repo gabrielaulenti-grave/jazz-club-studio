@@ -67,6 +67,11 @@ for x in [8.5,11.5,14.5]:
 # Central entrance and jambs; door stays on centerline.
 for x in [-3.05,3.05]: box("Door jamb",(x,-19.75,4),(.16,.4,8),gold)
 box("Door header",(0,-19.75,8),(6.2,.4,.16),gold)
+# Closed double doors preserve the entrance silhouette and eliminate undefined depth.
+for x in [-1.5,1.5]:
+    box("Entrance door",(x,-19.95,3.95),(2.96,.18,7.9),wood)
+    box("Door inset",(x,-19.83,4.7),(2.4,.07,4.5),(.18,.12,.08))
+    box("Door push plate",(x+(.95 if x<0 else -.95),-19.76,3.4),(.18,.1,.65),gold)
 def chair(x,y,angle):
     c=math.cos(angle); q=math.sin(angle)
     def p(a,b,z): return (x+a*c-b*q,y+a*q+b*c,z)
@@ -121,7 +126,8 @@ scene=bpy.context.scene
 scene.unit_settings.system='IMPERIAL'; scene.unit_settings.scale_length=.3048
 scene.render.engine='BLENDER_WORKBENCH'
 scene.display.shading.light='STUDIO'; scene.display.shading.color_type='OBJECT'
-scene.display.shading.show_shadows=True; scene.display.shading.show_cavity=True
+scene.display.shading.show_shadows=False; scene.display.shading.show_cavity=True
+scene.view_settings.view_transform='Standard'; scene.view_settings.exposure=.5
 scene.render.resolution_x=960; scene.render.resolution_y=540; scene.render.resolution_percentage=100
 scene.render.image_settings.file_format='PNG'
 cameras={}
@@ -163,7 +169,7 @@ fo=nodes.new('CompositorNodeOutputFile'); fo.base_path=str(out/"raw")
 fo.format.file_format='OPEN_EXR'; fo.format.color_depth='32'; fo.file_slots.clear()
 for key in ['Depth','IndexOB']:
     fo.file_slots.new(key); scene.node_tree.links.new(rl.outputs[key],fo.inputs[key])
-manifest={"geometry_version":"0.2","depth_near_ft":0,"depth_far_ft":60,"depth_encoding":"white near, black far; linear ray distance","objects":{str(o.pass_index):o.name for o in objects},"cameras":{}}
+manifest={"geometry_version":"0.3","depth_near_ft":0,"depth_far_ft":60,"depth_encoding":"white near, black far; linear ray distance","objects":{str(o.pass_index):o.name for o in objects},"cameras":{}}
 for name,cam in cameras.items():
     scene.camera=cam
     for slot,key in zip(fo.file_slots,['Depth','IndexOB']): slot.path=name+"_"+key+"_"
@@ -176,6 +182,7 @@ for name,cam in cameras.items():
         arrays.append(a.reshape(im.size[1],im.size[0],4)[::-1,:,0].copy())
         bpy.data.images.remove(im)
     depth,idx=arrays
+    assert depth.shape==idx.shape==(540,960), name+" unexpected pass dimensions"
     depth=np.nan_to_num(depth,nan=60,posinf=60,neginf=0)
     idx=np.rint(np.nan_to_num(idx)).clip(0,65535).astype(np.uint16)
     png(out/(name+"_depth.png"),np.rint((1-np.clip(depth/60,0,1))*65535).astype(np.uint16))
@@ -183,6 +190,10 @@ for name,cam in cameras.items():
     edge=np.zeros(idx.shape,dtype=bool)
     edge[:,1:] |= (idx[:,1:]!=idx[:,:-1]) | (np.abs(depth[:,1:]-depth[:,:-1])>.4)
     edge[1:,:] |= (idx[1:,:]!=idx[:-1,:]) | (np.abs(depth[1:,:]-depth[:-1,:])>.4)
+    assert np.unique(idx).size>8 and idx.max()<=len(objects), name+" invalid object map"
+    assert np.mean(idx>0)>.98, name+" excessive missing geometry"
+    assert np.ptp(depth[idx>0])>1, name+" degenerate depth"
+    assert .001<np.mean(edge)<.5, name+" degenerate edges"
     png(out/(name+"_edges.png"),edge.astype(np.uint8)*255)
     manifest["cameras"][name]={"matrix_world":[list(row) for row in cam.matrix_world],"lens_mm":cam.data.lens,"resolution":[960,540]}
 (out/"manifest.json").write_text(json.dumps(manifest,indent=2))
