@@ -108,20 +108,12 @@ for x,y in [(-9.5,13.5),(-5.5,13.5),(-7,17.3)]: cyl("Piano leg",(x,y,z+1.1),.13,
 box("Piano bench",(-7.5,11.1,z+1.4),(2.4,1.2,.25),black)
 for x in [-8.4,-6.6]:
     for y in [10.7,11.5]: rod("Bench leg",(x,y,z),(x,y,z+1.4),.07,black)
-cyl("Microphone base",(0,11.3,z+.07),.65,.14,black)
-rod("Microphone stand",(0,11.3,z),(0,11.3,z+4.7),.055,black)
-ellipsoid("Microphone head",(0,11.3,z+4.85),(.24,.24,.42),gold)
-ellipsoid("Upright bass lower bout",(4.8,15.3,z+1.65),(1.75,.75,2.4),(.57,.24,.08))
-ellipsoid("Upright bass upper bout",(4.8,15.3,z+2.85),(1.3,.65,1.4),(.57,.24,.08))
-rod("Bass neck",(4.8,15.3,z+2.5),(4.8,15.3,z+5.75),.12,wood)
-rod("Bass endpin",(4.8,15.3,z),(4.8,15.3,z+.7),.055,gold)
+# Portable performance props deliberately omitted from the master set.
 rod("Bass drum",(8.5,14.3,z+1),(8.5,15.5,z+1),1,gold)
 for x,y,rr,zz in [(9.7,15.4,.7,1.5),(7.8,15.3,.55,2.2),(9,15.8,.5,2.3)]:
     cyl("Tom drum",(x,y,z+zz),rr,.65,gold); cyl("Drum head",(x,y,z+zz+.34),rr,.04,(.8,.78,.65))
 for x,y,zz in [(7,15,3.3),(10.8,15.6,3.5)]:
     rod("Cymbal stand",(x,y,z),(x,y,z+zz),.045,black); cyl("Cymbal",(x,y,z+zz),.68,.065,gold)
-box("Trumpeter music stand",(3,12.5,z+3.4),(1.5,.15,1),black)
-rod("Music stand stem",(3,12.5,z),(3,12.5,z+3.3),.05,black)
 scene=bpy.context.scene
 scene.unit_settings.system='IMPERIAL'; scene.unit_settings.scale_length=.3048
 scene.render.engine='BLENDER_WORKBENCH'
@@ -169,7 +161,7 @@ fo=nodes.new('CompositorNodeOutputFile'); fo.base_path=str(out/"raw")
 fo.format.file_format='OPEN_EXR'; fo.format.color_depth='32'; fo.file_slots.clear()
 for key in ['Depth','IndexOB']:
     fo.file_slots.new(key); scene.node_tree.links.new(rl.outputs[key],fo.inputs[key])
-manifest={"geometry_version":"0.3","depth_near_ft":0,"depth_far_ft":60,"depth_encoding":"white near, black far; linear ray distance","objects":{str(o.pass_index):o.name for o in objects},"cameras":{}}
+manifest={"geometry_version":"0.4","depth_near_ft":0,"depth_far_ft":60,"depth_encoding":"white near, black far; linear ray distance","objects":{str(o.pass_index):o.name for o in objects},"cameras":{}}
 for name,cam in cameras.items():
     scene.camera=cam
     for slot,key in zip(fo.file_slots,['Depth','IndexOB']): slot.path=name+"_"+key+"_"
