@@ -1,0 +1,135 @@
+name: Style refinement v0.6
+on:
+  workflow_dispatch:
+    inputs:
+      render_run:
+        description: Matching v0.4 structural render run
+        default: '48701031054'
+        required: true
+      comparison_run:
+        description: Completed v0.5 comparison run
+        default: '48787805272'
+        required: true
+  push:
+    paths:
+      - '.github/workflows/style-refine.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: style-refine
+  cancel-in-progress: true
+jobs:
+  refine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: club-render
+          run-id: ${{ inputs.render_run || '48701031054' }}
+          github-token: ${{ github.token }}
+          path: output
+      - uses: actions/download-artifact@v4
+        with:
+          name: style-comparison-v05
+          run-id: ${{ inputs.comparison_run || '48787805272' }}
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install inference dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
+          python -m pip install diffusers==0.35.1 transformers==4.56.2 accelerate==1.10.1 numpy pillow safetensors
+      - name: Verify exact reference files and baseline settings
+        run: |
+          python - <<'PY'
+          import hashlib,json,shutil
+          from pathlib import Path
+          import numpy as np
+          from PIL import Image
+          root=Path("output")
+          recipe=json.loads(Path("previous/dual-stage/front/recipe.json").read_text())
+          assert recipe["geometry_version"]=="0.4"
+          assert recipe["seed"]==28461 and recipe["resolution"]==[512,288] and recipe["steps"]==10
+          assert recipe["control_mode"]=="dual" and recipe["control_scales"]==[.85,.65] and recipe["prompt_profile"]=="stage"
+          source=Path("previous/baseline/front/source.png")
+          assert np.array_equal(np.asarray(Image.open(source)),np.asarray(Image.open(root/"front.png")))
+          shutil.copyfile(source,root/"front.png")
+          for name,digest in recipe["source_sha256"].items():
+              assert hashlib.sha256((root/name).read_bytes()).hexdigest()==digest,name
+          dest=Path("refinement/balanced")
+          shutil.copytree("previous/dual-stage/front",dest/"front")
+          PY
+          python style_review.py --source output --candidate refinement/balanced/front/candidate.png --destination refinement/balanced/review
+      - name: Strong dual conditioning front
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          python style_test.py --source output --camera front --destination refinement/strong --device cpu --control-mode dual --depth-scale 1 --edge-scale 1 --prompt-profile stage --width 512 --steps 10
+          python style_review.py --source output --candidate refinement/strong/front/candidate.png --destination refinement/strong/review
+      - name: Edge-biased dual conditioning front
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          python style_test.py --source output --camera front --destination refinement/edge-biased --device cpu --control-mode dual --depth-scale .75 --edge-scale 1 --prompt-profile stage --width 512 --steps 10
+          python style_review.py --source output --candidate refinement/edge-biased/front/candidate.png --destination refinement/edge-biased/review
+      - name: Reverse-view pilot using current balanced configuration
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          python style_test.py --source output --camera reverse --destination refinement/reverse-pilot --device cpu --control-mode dual --depth-scale .85 --edge-scale .65 --prompt-profile stage --width 512 --steps 10
+          python style_review.py --source output --camera reverse --candidate refinement/reverse-pilot/reverse/candidate.png --destination refinement/reverse-pilot/review
+      - name: Compile comparison and verify controlled variables
+        if: always()
+        run: |
+          python - <<'PY'
+          import json,shutil
+          from pathlib import Path
+          from PIL import Image,ImageDraw
+          root=Path("refinement");root.mkdir(exist_ok=True)
+          cases=[("balanced","front", [.85,.65]),("strong","front",[1,1]),("edge-biased","front",[.75,1]),("reverse-pilot","reverse",[.85,.65])]
+          base_path=root/"balanced/front/recipe.json"
+          base=json.loads(base_path.read_text()) if base_path.is_file() else {}
+          summary={}
+          sheet=Image.new("RGB",(1024,304*len(cases)),(24,24,24));d=ImageDraw.Draw(sheet)
+          for i,(name,cam,scales) in enumerate(cases):
+              folder=root/name/cam
+              candidate=folder/"candidate.png"
+              recipe_path=folder/"recipe.json"
+              metrics=root/name/"review/metrics.json"
+              recipe=json.loads(recipe_path.read_text()) if recipe_path.is_file() else {}
+              valid=bool(base) and all(recipe.get(k)==base.get(k) for k in ("models","seed","resolution","steps","guidance_scale","geometry_version","prompt_profile","control_mode"))
+              valid=valid and recipe.get("control_scales")==scales and recipe.get("camera")==cam
+              if cam=="front":
+                  valid=valid and all(recipe.get(k)==base.get(k) for k in ("prompt","negative_prompt","source_sha256"))
+              valid=valid and recipe.get("status")=="candidate_requires_review"
+              summary[name]={"camera":cam,"candidate":candidate.is_file(),"review":metrics.is_file(),"recipe_verified":bool(valid),"semantic_status":"pending"}
+              y=i*304
+              source=Path("output")/(cam+".png")
+              d.text((4,y+2),name+" / Blender reference",fill="white")
+              d.text((516,y+2),name+" / candidate",fill="white")
+              if source.is_file():
+                  sheet.paste(Image.open(source).convert("RGB").resize((512,288)),(0,y+16))
+                  if folder.is_dir(): shutil.copyfile(source,folder/"source.png")
+              if candidate.is_file():sheet.paste(Image.open(candidate).convert("RGB").resize((512,288)),(512,y+16))
+              else:d.text((530,y+45),"No candidate",fill="white")
+          sheet.save(root/"comparison.jpg",quality=94)
+          (root/"summary.json").write_text(json.dumps(summary,indent=2))
+          print(json.dumps(summary,indent=2))
+          assert all(x["candidate"] and x["review"] and x["recipe_verified"] for x in summary.values()),"One or more experiments incomplete or uncontrolled"
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: style-refinement-v06
+          path: refinement/
+          retention-days: 7
+          if-no-files-found: warn
