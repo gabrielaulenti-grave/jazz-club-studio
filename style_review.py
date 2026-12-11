@@ -26,16 +26,18 @@ def dilate(x,r=3):
 ce=dilate(cand_edges); re=dilate(edges)
 groups={
  "stage":("Curved stage","Stage brass nosing","Stage deck"),
- "piano":("Grand piano","Piano keyboard","Piano leg","Piano bench","Bench leg"),
+ "piano":("Grand piano","Piano ","Bench leg"),
  "drums":("Bass drum","Tom drum","Drum head","Cymbal"),
  "curtains":("Curtain fold",),
  "dance_floor":("Dance floor",),
  "bar":("Bar counter","Bar return","Back bar","Bottle shelf","Bar stool"),
- "entrance":("Entrance door","Door inset","Door push plate","Door jamb","Door header"),
+ "entrance":("Entrance door","Door "),
  "columns":("Column",),
+ "ceiling_details":("Ceiling stepped","Ceiling medallion","Ceiling fixture"),
 }
 colors={"stage":(255,205,75),"piano":(65,205,255),"drums":(95,255,115),"curtains":(255,90,160)}
 colors.update({"dance_floor":(255,170,60),"bar":(120,180,255),"entrance":(205,140,255),"columns":(150,255,200)})
+colors["ceiling_details"]=(245,220,160)
 overlay=src.copy()
 draw=ImageDraw.Draw(overlay)
 report={"camera":a.camera,"geometry_version":m.get("geometry_version"),"resolution":list(size),"semantic_status":"requires_human_review","edge_tolerance_px":3,"gradient_threshold":12,"regions":{}}
