@@ -1,0 +1,86 @@
+name: Cinematography — Pass E3a
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'refine_cinematography_e3a.py'
+      - 'cinema_cues.py'
+      - '.github/workflows/refine-cinematography-e3a.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cinema-e3a
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: piano-blocking
+          run-id: '48898934196'
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Install official Blender 4.2 LTS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pil libgl1 libx11-6 libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 libsm6
+          version=4.2.0
+          archive="blender-$version-linux-x64.tar.xz"
+          base=https://download.blender.org/release/Blender4.2
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 --max-time 300 -o "$archive" "$base/$archive"
+          curl --fail --location --retry 3 --max-time 60 -o checksums.txt "$base/blender-$version.sha256"
+          grep -F "$archive" checksums.txt | sha256sum --check
+          tar -xf "$archive"
+          echo "$RUNNER_TEMP/blender-$version-linux-x64" >> "$GITHUB_PATH"
+      - name: Verify Cycles CPU denoising
+        run: |
+          blender --version
+          blender -b --factory-startup --python-exit-code 1 --python-expr "import bpy; s=bpy.context.scene; s.render.engine='CYCLES'; s.cycles.device='CPU'; s.cycles.samples=2; s.cycles.use_denoising=True; s.cycles.denoiser='OPENIMAGEDENOISE'; s.render.resolution_x=64; s.render.resolution_y=64; s.render.resolution_percentage=100; bpy.ops.render.render(); print('CPU OIDN smoke test passed')"
+      - name: Render matched photographic looks and focus tests
+        run: blender -b baseline/club-refined-blocking.blend --python-exit-code 1 --python refine_cinematography_e3a.py
+      - name: Validate and assemble comparisons
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from PIL import Image,ImageDraw,ImageStat
+          p=Path("cinema-e3a-output");b=Path("baseline")
+          r=json.loads((p/"report.json").read_text());old=json.loads((b/"report.json").read_text())
+          assert all(r[k] for k in ("original_geometry_and_cameras_unchanged","original_materials_unchanged","lighting_unchanged","render_quality_unchanged","temporary_proxies_removed"))
+          assert r["total_lights"]==58 and r["mesh_count"]==old["mesh_count"] and r["added_shot_camera_count"]==2 and r["optional_volume_count"]==1
+          assert abs(r["dim_levels"]["dim_tables"]-.45)<1e-6
+          expected={"stage_half_stop","stage_one_stop","stage_soft_contrast","stage_rich_contrast","stage_subtle_haze","front_half_stop","front_subtle_haze","lilly_deep_focus","lilly_shallow_focus","pianist_cutaway"}
+          assert set(r["renders"])==expected
+          assert not r["renders"]["lilly_deep_focus"]["dof"] and r["renders"]["lilly_shallow_focus"]["dof"]
+          assert (p/"club-refined-E3a.blend").stat().st_size>0
+          stats={}
+          for n in sorted(expected):
+              im=Image.open(p/(n+".png")).convert("RGB")
+              assert im.size==(960,540) and any(hi-lo>30 for lo,hi in im.getextrema()),n
+              lum=im.convert("L");hist=lum.histogram();total=sum(hist)
+              stats[n]={"mean_luma":ImageStat.Stat(lum).mean[0],"dark_fraction_0_15":sum(hist[:16])/total,"bright_fraction_240_255":sum(hist[240:])/total}
+          def sheet(name,rows):
+              im=Image.new("RGB",(1920,560*len(rows)),(24,24,24));d=ImageDraw.Draw(im)
+              for i,row in enumerate(rows):
+                  for j,(label,path) in enumerate(row):
+                      a=Image.open(path).convert("RGB");assert a.size==(960,540)
+                      d.text((j*960+5,i*560+3),label,fill="white");im.paste(a,(j*960,i*560+20))
+              im.save(p/name,quality=95)
+          sheet("exposure_contrast.jpg",[[("Approved baseline / 0 EV",b/"stage_medium.png"),("+0.5 EV",p/"stage_half_stop.png")],[("+1 EV",p/"stage_one_stop.png"),("+0.5 EV / Medium Low Contrast",p/"stage_soft_contrast.png")],[("+0.5 EV / Medium High Contrast",p/"stage_rich_contrast.png"),("+0.5 EV / subtle haze",p/"stage_subtle_haze.png")]])
+          sheet("atmosphere.jpg",[[("Clear air / stage",p/"stage_half_stop.png"),("Haze / stage",p/"stage_subtle_haze.png")],[("Clear air / front",p/"front_half_stop.png"),("Haze / front",p/"front_subtle_haze.png")]])
+          sheet("focus.jpg",[[("Deep focus / 85 mm",p/"lilly_deep_focus.png"),("Shallow focus / 85 mm f/1.4",p/"lilly_shallow_focus.png")]])
+          r["image_luma_stats"]=stats
+          (p/"report.json").write_text(json.dumps(r,indent=2));print(json.dumps(r,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cinematography-E3a
+          path: cinema-e3a-output/
+          retention-days: 7
+          if-no-files-found: warn
