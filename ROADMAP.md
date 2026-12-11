@@ -103,3 +103,12 @@ Profiling job cap 50 minutes. Intermediate resolution is skipped if peak process
 - [x] Preserve native UNet attention, slice ControlNets separately, record initialization memory snapshots and validate shortened reverse prompts.
 - [x] Submit matched baseline/reference retest at 512x288, 10 steps, reference scale .45.
 - [ ] Verify runtime compatibility, memory headroom and visual comparison; no production approval yet.
+
+## v0.9 — Physical rendering pivot
+- [x] Implement procedural PBR library and deterministic exhaustive mesh classification, with no fallback for unknown meshes.
+- [x] Implement provisional warm practical lighting and CPU Cycles preview at 960x540, 24 samples, adaptive sampling and denoising.
+- [x] Submit front/reverse preview workflow, native material-assigned blend, per-object assignment manifest and transform invariance checks.
+- [ ] Verify workflow and inspect actual material/lighting appearance against original photograph.
+- [ ] Refine shader scale, lighting and geometry as needed; benchmark 1920x1080.
+- [ ] Render seven approved views; evaluate optional generative enhancement only if needed.
+Existing geometry v0.7 and structural/generative pipelines remain unchanged. Material and lighting values are provisional artistic choices. Preview uses archived v0.7 artifact, which expires; regenerate or update source if unavailable. No Pika usage.
