@@ -5,7 +5,7 @@ in performance_cues.py unchanged for reproducibility of earlier passes.
 import math
 from performance_calibration import PERFORMERS as ORIGINAL
 PIANO_ROTATION_DEG=155.0
-PIANO_PIVOT=(-7.5,15.0)
+PIANO_PIVOT=(-7.5,14.9)  # Leave clearance behind the rotated bench.
 def rotate_xy(x,y):
     a=math.radians(PIANO_ROTATION_DEG);px,py=PIANO_PIVOT
     return (px+(x-px)*math.cos(a)-(y-py)*math.sin(a),
