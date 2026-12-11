@@ -16,6 +16,10 @@ def apply_look(scene,name):
     scene.view_settings.exposure=cfg["exposure"]
     scene.view_settings.look=cfg["look"] or scene["e3_baseline_look"]
     scene["haze_density"]=cfg["haze"]
+    volume=bpy.data.objects.get("E3 Optional haze")
+    if volume:
+        volume.hide_render=cfg["haze"]==0
+        volume.hide_viewport=cfg["haze"]==0
     scene.update_tag()
     bpy.context.view_layer.update()
     scene.frame_set(scene.frame_current)
