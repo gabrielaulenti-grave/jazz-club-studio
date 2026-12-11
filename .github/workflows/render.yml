@@ -1,0 +1,30 @@
+name: Render club
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'build.py'
+      - 'scene.json'
+      - '.github/workflows/render.yml'
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: sudo apt-get update && sudo apt-get install -y blender xvfb libgl1-mesa-dri
+      - name: Build and render
+        run: xvfb-run -a blender -b --factory-startup --python-exit-code 1 --python build.py
+      - name: Verify outputs
+        run: |
+          test -s output/club.blend
+          for name in front reverse left right elevated; do test -s "output/$name.png"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: club-render
+          path: output/
+          retention-days: 7
+          if-no-files-found: error
