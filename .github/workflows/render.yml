@@ -21,7 +21,10 @@ jobs:
       - name: Verify outputs
         run: |
           test -s output/club.blend
-          for name in front reverse left right elevated; do test -s "output/$name.png"; done
+          for name in front reverse left right elevated; do
+            for suffix in "" _depth _objects _edges; do test -s "output/$name$suffix.png"; done
+          done
+          test -s output/manifest.json
       - uses: actions/upload-artifact@v4
         with:
           name: club-render
