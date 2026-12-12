@@ -197,7 +197,9 @@ assert {n:v for n,v in before.items() if n not in changed}=={o.name:fingerprint(
 assert rig_before=={n:light_sig(o) for n,o in lights.items()}
 assert energy_before==energy()
 assert dim_before=={k:scene[k] for k in scene.keys() if k.startswith("dim_")}
+set_haze(0)  # Compare the driven haze shader at its original baseline density.
 assert all(mat_signature(m)==material_before[n] for n,m in materials.items())
+set_haze(density)
 assert world==scene.world and world_driver_before==[driver_sig(fc) for fc in world.node_tree.animation_data.drivers]
 assert not any(o.name.startswith("E3 TEST ") for o in scene.objects)
 assert report["raytrace_count"]==5
