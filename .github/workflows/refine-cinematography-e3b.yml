@@ -1,0 +1,95 @@
+name: Cinematography — Pass E3b
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'refine_cinematography_e3b.py'
+      - 'exr_pipeline.py'
+      - '.github/workflows/refine-cinematography-e3b.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cinema-e3b
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cinematography-E3a
+          run-id: '48900363653'
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Install official Blender 4.2 LTS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pil libgl1 libx11-6 libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 libsm6
+          version=4.2.0
+          archive="blender-$version-linux-x64.tar.xz"
+          base=https://download.blender.org/release/Blender4.2
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 --max-time 300 -o "$archive" "$base/$archive"
+          curl --fail --location --retry 3 --max-time 60 -o checksums.txt "$base/blender-$version.sha256"
+          grep -F "$archive" checksums.txt | sha256sum --check
+          tar -xf "$archive"
+          echo "$RUNNER_TEMP/blender-$version-linux-x64" >> "$GITHUB_PATH"
+      - name: Verify Cycles CPU denoising
+        run: |
+          blender --version
+          blender -b --factory-startup --python-exit-code 1 --python-expr "import bpy; s=bpy.context.scene; s.render.engine='CYCLES'; s.cycles.device='CPU'; s.cycles.samples=2; s.cycles.use_denoising=True; s.cycles.denoiser='OPENIMAGEDENOISE'; s.render.resolution_x=64; s.render.resolution_y=64; s.render.resolution_percentage=100; bpy.ops.render.render(); print('CPU OIDN smoke test passed')"
+      - name: Render five EXR masters and grade PNGs
+        run: blender -b baseline/club-refined-E3a.blend --python-exit-code 1 --python refine_cinematography_e3b.py
+      - name: Validate EXR round trip and assemble review images
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import json, hashlib, math
+          from pathlib import Path
+          from PIL import Image,ImageDraw,ImageChops,ImageStat
+          p=Path("cinema-e3b-output");b=Path("baseline")
+          r=json.loads((p/"report.json").read_text())
+          assert all(r[k] for k in ("original_geometry_and_canonical_cameras_unchanged","original_materials_unchanged","lighting_unchanged","temporary_proxies_removed"))
+          assert r["raytrace_count"]==5 and r["total_lights"]==58
+          assert set(r["masters"])=={"stage_clear","stage_low_haze","lilly_closeup","pianist_cutaway","stage_fullhd"}
+          for n,v in r["masters"].items():
+              exr=p/v["master"]["file"]
+              assert exr.read_bytes()[:4]==bytes.fromhex("762f3101")
+              assert hashlib.sha256(exr.read_bytes()).hexdigest()==v["master"]["sha256"]
+              for g in v["grades"]["variants"].values():
+                  im=Image.open(p/g["file"]).convert("RGB")
+                  assert list(im.size)==v["resolution"] and any(hi-lo>30 for lo,hi in im.getextrema())
+          assert r["masters"]["stage_fullhd"]["resolution"]==[1920,1080]
+          assert r["masters"]["stage_fullhd"]["samples"]==24
+          direct=Image.open(p/"stage_clear_direct.png").convert("RGB")
+          graded=Image.open(p/"stage_clear_default.png").convert("RGB")
+          diff=ImageChops.difference(direct,graded)
+          hist=diff.histogram();total=direct.width*direct.height*3
+          mean=sum((i%256)*n for i,n in enumerate(hist))/total
+          within2=sum(n for i,n in enumerate(hist) if i%256<=2)/total
+          r["exr_roundtrip"]={"mean_absolute_code_difference":mean,"fraction_within_2_codes":within2,"max_code_difference":max(v[1] for v in diff.getextrema()),"comparison":"same Render Result, no extra raytrace"}
+          (p/"report.json").write_text(json.dumps(r,indent=2))
+          assert mean<=.5 and within2>=.995,r["exr_roundtrip"]
+          assert ImageChops.difference(graded,Image.open(p/"stage_clear_half_stop.png").convert("RGB")).getbbox() is not None
+          def sheet(name,rows):
+              im=Image.new("RGB",(1920,560*len(rows)),(24,24,24));d=ImageDraw.Draw(im)
+              for i,row in enumerate(rows):
+                  for j,(label,path) in enumerate(row):
+                      a=Image.open(path).convert("RGB");a.thumbnail((960,540))
+                      d.text((j*960+5,i*560+3),label,fill="white");im.paste(a,(j*960,i*560+20))
+              im.save(p/name,quality=95)
+          sheet("grade_comparison.jpg",[[("+1 EV / EXR",p/"stage_clear_default.png"),("+0.5 EV / same EXR",p/"stage_clear_half_stop.png")],[("+0.5 EV soft contrast / same EXR",p/"stage_clear_soft_contrast.png"),("+1 EV / reduced haze",p/"stage_low_haze_default.png")]])
+          sheet("shot_comparison.jpg",[[("E3a Lilly",b/"lilly_shallow_focus.png"),("E3b tighter Lilly",p/"lilly_closeup_default.png")],[("E3a pianist",b/"pianist_cutaway.png"),("E3b refined pianist",p/"pianist_cutaway_default.png")]])
+          sheet("quality_comparison.jpg",[[("960x540 / 24 samples",p/"stage_low_haze_default.png"),("1920x1080 / 24 samples (scaled)",p/"stage_fullhd_default.png")]])
+          assert (p/"club-refined-E3b.blend").stat().st_size>0
+          print(json.dumps(r,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cinematography-E3b
+          path: cinema-e3b-output/
+          retention-days: 7
+          if-no-files-found: warn
