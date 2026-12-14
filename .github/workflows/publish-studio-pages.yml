@@ -1,0 +1,62 @@
+name: Publish Studio — GitHub Pages
+on:
+  workflow_dispatch:
+    inputs:
+      editor_run_id:
+        description: Successful Studio — Set editor run ID
+        required: true
+        default: '49205184398'
+        type: string
+  workflow_run:
+    workflows: ["Studio — Set editor"]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: studio-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # Personal GitHub Pages sites are public even for private repositories.
+    # No deployment until the owner explicitly sets this repository variable.
+    if: vars.STUDIO_PUBLIC_PAGES == 'true' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Retrieve validated editor
+        uses: actions/download-artifact@v4
+        with:
+          name: studio-set-editor
+          run-id: ${{ github.event.workflow_run.id || inputs.editor_run_id }}
+          github-token: ${{ github.token }}
+          path: editor-artifact
+      - name: Prepare public frontend only
+        run: |
+          mkdir -p site
+          test -s editor-artifact/set-editor.html
+          grep -q 'Jazz Club Studio' editor-artifact/set-editor.html
+          if grep -q '__LAYOUT_JSON__' editor-artifact/set-editor.html; then exit 1; fi
+          cp editor-artifact/set-editor.html site/index.html
+          touch site/.nojekyll
+          # Deliberately do not publish the repository, model, report, patch,
+          # credentials, reference imagery, or any other artifact files.
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Deploy Studio
+        id: deployment
+        uses: actions/deploy-pages@v4
