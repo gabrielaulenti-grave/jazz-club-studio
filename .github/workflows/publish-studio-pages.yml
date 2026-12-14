@@ -11,7 +11,7 @@ on:
         default: 'latest'
         type: string
   workflow_run:
-    workflows: ["Studio — Set editor"]
+    workflows: ["Studio — Set editor", "Studio — Shot preview"]
     branches: [main]
     types: [completed]
 
@@ -63,6 +63,23 @@ jobs:
           run-id: ${{ steps.source.outputs.run_id }}
           github-token: ${{ github.token }}
           path: editor-artifact
+      - name: Find latest successful shot preview
+        id: preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/studio-shot-preview.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')"
+          if [[ "$run_id" =~ ^[0-9]+$ ]]; then
+            echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Retrieve latest shot preview
+        if: steps.preview.outputs.run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: studio-shot-preview
+          run-id: ${{ steps.preview.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: preview-artifact
       - name: Prepare public frontend only
         run: |
           mkdir -p site
@@ -94,6 +111,19 @@ jobs:
           Path("/tmp/studio-editor.js").write_text(scripts[0])
           PY
           node --check /tmp/studio-editor.js
+          # Only the explicitly requested low-resolution preview and metadata
+          # are published. Do not publish the .blend or full-resolution masters.
+          if test -f preview-artifact/preview.json; then
+            python3 - <<'PY'
+          import hashlib,json,struct
+          from pathlib import Path
+          p=Path("preview-artifact");m=json.loads((p/"preview.json").read_text());b=(p/"preview.png").read_bytes()
+          assert b[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",b[16:24])==(640,360)
+          assert hashlib.sha256(b).hexdigest()==m["sha256"] and m["resolution"]==[640,360]
+          Path("site/preview.png").write_bytes(b)
+          Path("site/preview.json").write_text(json.dumps({k:m[k] for k in ("id","name","resolution","temporary_standins","render_seconds","sha256")}))
+          PY
+          fi
           touch site/.nojekyll
           # Deliberately do not publish the repository, model, report, patch,
           # credentials, reference imagery, or any other artifact files.
