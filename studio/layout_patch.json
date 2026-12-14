@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "baseline": "pass-F:16713432063",
+  "edits": [
+    {
+      "id": "table-01",
+      "x": -9,
+      "y": -10,
+      "rotation": 90,
+      "hidden": false
+    },
+    {
+      "id": "table-03",
+      "x": -13.75,
+      "y": -17.25,
+      "rotation": 90,
+      "hidden": false
+    },
+    {
+      "id": "table-04",
+      "x": -7,
+      "y": -17.25,
+      "rotation": 90,
+      "hidden": false
+    }
+  ]
+}
