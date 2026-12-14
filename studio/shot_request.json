@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "id": "shot-stage-ensemble-001",
-  "name": "Stage ensemble",
+  "id": "shot-microphone-test-001",
+  "name": "Microphone close-up — prop test",
   "layout": {
     "schema": 1,
     "baseline": "pass-F:16713432063",
@@ -31,16 +31,16 @@
   },
   "camera": {
     "position": [
-      0,
-      2,
-      5.5
+      2.1,
+      7.15,
+      6.32
     ],
-    "yaw": 0,
-    "pitch": -7.35237,
-    "lens": 24,
-    "dof": false,
+    "yaw": -23.594820569881477,
+    "pitch": -1.0861965521800516,
+    "lens": 85,
+    "dof": true,
     "fstop": 2.8,
-    "focus": 10
+    "focus": 4.827733030948698
   },
   "lights": {
     "house": 0.55,
@@ -53,18 +53,18 @@
     "lilly_key": 1,
     "lilly_fill": 0.72,
     "lilly_rim": 1,
-    "pianist_key": 0.72,
-    "pianist_fill": 0.8,
-    "trumpeter_key": 0.72,
-    "trumpeter_fill": 0.65,
-    "bassist_key": 0.8,
-    "bassist_fill": 0.9,
-    "drummer_key": 0.72,
-    "drummer_fill": 0.8,
-    "band_back": 0.9,
+    "pianist_key": 0.36,
+    "pianist_fill": 0.32,
+    "trumpeter_key": 0.36,
+    "trumpeter_fill": 0.32,
+    "bassist_key": 0.4,
+    "bassist_fill": 0.36,
+    "drummer_key": 0.36,
+    "drummer_fill": 0.32,
+    "band_back": 0.65,
     "curtain": 0.9
   },
   "exposure": 1,
   "haze": 0.00125,
-  "standins": true
+  "standins": false
 }
