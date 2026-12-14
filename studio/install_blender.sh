@@ -33,7 +33,7 @@ else
     fi
   done
   test -s expected.sha256 || { echo "::error::Official Blender checksum unavailable"; exit 1; }
-  for base in "${sources[@]}"; do
+  for base in "${sources[@]}" "https://mirrors.nju.edu.cn/blender/release/Blender4.2"; do
     echo "Downloading Blender from $base"
     rm -f "$archive.tmp"
     if curl --fail --location --silent --show-error --retry 1 --connect-timeout 20 --max-time 150 --proto '=https' --proto-redir '=https' -o "$archive.tmp" "$base/$archive"; then
@@ -49,5 +49,7 @@ rm -f "$archive.tmp" "$checksum.tmp" expected.tmp
 # Extract afresh rather than trusting cached executable files.
 tar -xf "$archive" -C "$RUNNER_TEMP"
 binary="$RUNNER_TEMP/blender-$version-linux-x64/blender"
-"$binary" --version | head -n 1
+version_output="$("$binary" --version)"
+printf "%s\n" "$version_output" | sed -n '1p'
+grep -q "^Blender 4\\.2\\.0" <<< "$version_output"
 echo "$(dirname "$binary")" >> "$GITHUB_PATH"
