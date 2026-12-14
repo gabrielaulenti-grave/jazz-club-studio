@@ -67,7 +67,20 @@ jobs:
           test -s editor-artifact/set-editor.html
           grep -q 'Jazz Club Studio' editor-artifact/set-editor.html
           if grep -q '__LAYOUT_JSON__' editor-artifact/set-editor.html; then exit 1; fi
-          cp editor-artifact/set-editor.html site/index.html
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("editor-artifact")
+          html=(p/"set-editor.html").read_text()
+          marker='<script type="application/json" id="project-data">null</script>'
+          report=p/"patch-report.json"
+          if report.exists() and marker in html:
+              patch=json.loads(report.read_text())["patch"]
+              assert patch["schema"]==1 and patch["baseline"]=="pass-F:16713432063"
+              payload=json.dumps(patch,separators=(",",":")).replace("<","\\u003c")
+              html=html.replace(marker,'<script type="application/json" id="project-data">'+payload+'</script>')
+          Path("site/index.html").write_text(html)
+          PY
           touch site/.nojekyll
           # Deliberately do not publish the repository, model, report, patch,
           # credentials, reference imagery, or any other artifact files.
