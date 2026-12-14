@@ -1,5 +1,8 @@
 name: Publish Studio — GitHub Pages
 on:
+  push:
+    branches: [main]
+    paths: ['studio/pages-release.json']
   workflow_dispatch:
     inputs:
       editor_run_id:
@@ -24,7 +27,7 @@ jobs:
   publish:
     # Personal GitHub Pages sites are public even for private repositories.
     # No deployment until the owner explicitly sets this repository variable.
-    if: vars.STUDIO_PUBLIC_PAGES == 'true' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
+    if: vars.STUDIO_PUBLIC_PAGES == 'true' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -36,11 +39,26 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+      - name: Select and verify successful editor build
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_RUN: ${{ github.event.workflow_run.id || inputs.editor_run_id }}
+        run: |
+          run_id="$EVENT_RUN"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            run_id="$(jq -r '.editor_run_id' studio/pages-release.json)"
+          fi
+          [[ "$run_id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" > run.json
+          jq -e --arg repo "$GITHUB_REPOSITORY" '.conclusion == "success" and .head_branch == "main" and .head_repository.full_name == $repo and (.path | split("@")[0]) == ".github/workflows/studio-set-editor.yml"' run.json
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
       - name: Retrieve validated editor
         uses: actions/download-artifact@v4
         with:
           name: studio-set-editor
-          run-id: ${{ github.event.workflow_run.id || inputs.editor_run_id }}
+          run-id: ${{ steps.source.outputs.run_id }}
           github-token: ${{ github.token }}
           path: editor-artifact
       - name: Prepare public frontend only
