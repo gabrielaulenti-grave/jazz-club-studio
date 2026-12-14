@@ -10,6 +10,7 @@
 </main>
 <dialog id="commitDialog" style="width:min(92vw,520px);background:#211e20;color:#f1e9df;border:1px solid #685d58;border-radius:12px;padding:18px"><h2>Save layout to GitHub</h2><p>Copy the JSON below, then open GitHub. Save it as <code>studio/layout_patch.json</code> on the main branch. GitHub handles your sign-in and the studio workflow validates the change.</p><textarea id="commitJson" readonly rows="8" style="width:100%;background:#141314;color:#fff;font:12px monospace"></textarea><p id="copyStatus" role="status"></p><div class="toolbar"><button id="copyPatch" class="primary">Copy JSON</button><a id="githubEditor" target="_blank" rel="noopener noreferrer" style="color:#d6b076;padding:9px">Open GitHub editor</a><button id="closeCommit">Close</button></div><small>Saving locally does not modify the production model. GitHub requires you to commit the file.</small></dialog>
 <script type="application/json" id="project-data">null</script>
+<script type="application/json" id="studio-server">null</script>
 <script type="application/json" id="data">__LAYOUT_JSON__</script>
 <script>
 "use strict";
@@ -32,7 +33,7 @@ for(const g of groups){const e=state[g.id],sel=g.id===selected,bad=ck.bad.has(g.
 for(const p of g.parts){const b=p.bounds.map((v,i)=>v-g.center[i%2]);rect(b,{fill:p.kind==="chair"?"#695044":"#934459",stroke:col,"stroke-width":sel?".13":".06",rx:p.kind==="table"?".65":".22"},node)}
 add("circle",{cx:0,cy:0,r:".20",fill:"#e8bc79"},node);add("text",{x:0,y:".38",fill:"#fff","font-size":".60","font-weight":"bold","text-anchor":"middle","pointer-events":"none"},node,g.id.slice(-2));if(e.hidden)add("text",{x:0,y:"1.05",fill:"#fff","font-size":".48","text-anchor":"middle"},node,"HIDDEN");
 }
-const e=state[selected];$("pick").value=selected;$("selected").textContent=groups.find(g=>g.id===selected).label+(e.hidden?" · hidden":"");$("x").value=+e.x.toFixed(3);$("y").value=+e.y.toFixed(3);$("angle").value=e.rotation;$("hide").checked=e.hidden;$("undo").disabled=!past.length;$("redo").disabled=!future.length;$("save").disabled=!!ck.issues.length;$("projectSave").disabled=!!ck.issues.length;
+const e=state[selected];$("pick").value=selected;$("selected").textContent=groups.find(g=>g.id===selected).label+(e.hidden?" · hidden":"");$("x").value=+e.x.toFixed(3);$("y").value=+e.y.toFixed(3);$("angle").value=e.rotation;$("hide").checked=e.hidden;$("undo").disabled=!past.length;$("redo").disabled=!future.length;$("save").disabled=!!ck.issues.length;$("projectSave").disabled=saving||!!ck.issues.length;
 const s=$("status");s.className="status "+(ck.issues.length?"bad":ck.entrance.length?"":"ok");s.textContent=ck.issues.length?ck.issues.join("; "):ck.entrance.length?"Entrance approach currently intersects: "+ck.entrance.join(", ")+". Existing overlaps are allowed; clear them if desired.":"No new plan overlaps detected. Entrance approach clear.";
 }
 function record(old){if(JSON.stringify(old)!==JSON.stringify(state)){past.push(old);if(past.length>100)past.shift();future=[]}persistDraft();render()}
@@ -55,7 +56,8 @@ const next=clone(defaults),seen=new Set();
 for(const e of p.edits){if(!e||!Object.hasOwn(next,e.id)||seen.has(e.id)||typeof e.hidden!=="boolean"||![e.x,e.y,e.rotation].every(Number.isFinite)||Math.abs(e.x)>18||Math.abs(e.y)>20||Math.abs(e.rotation)>180)throw Error("Invalid edit");seen.add(e.id);next[e.id]={id:e.id,x:e.x,y:e.y,rotation:e.rotation,hidden:e.hidden}}
 return next
 }
-const savedProject=JSON.parse($("project-data").textContent),projectState=savedProject?decodePatch(savedProject):clone(defaults);
+let savedProject=JSON.parse($("project-data").textContent),projectState=savedProject?decodePatch(savedProject):clone(defaults);
+const studioServer=JSON.parse($("studio-server").textContent);let projectSha=studioServer?.sha??null,saving=false;
 const key="jazz-club-studio:draft:"+cat.baseline;
 function persistDraft(){try{localStorage.setItem(key,JSON.stringify({patch:patch(),project:savedProject}));$("draftStatus").textContent="Draft saved on this device."}catch(e){$("draftStatus").textContent="Browser storage unavailable. Export JSON to keep a backup."}}
 function restoreDraft(){
@@ -64,8 +66,25 @@ try{const raw=localStorage.getItem(key);if(raw){const d=JSON.parse(raw);const ne
 }
 $("projectLoad").onclick=()=>{const old=clone(state);state=clone(projectState);record(old)};
 $("load").onclick=()=>$("file").click();$("file").onchange=async()=>{try{const next=decodePatch(JSON.parse(await $("file").files[0].text()));const old=clone(state);state=next;record(old)}catch(e){$("status").textContent=e.message;$("status").className="status bad"}finally{$("file").value=""}};
-$("projectSave").onclick=()=>{if(check().issues.length)return;persistDraft();$("commitJson").value=JSON.stringify(patch(),null,2)+"\n";$("copyStatus").textContent="";$("githubEditor").href=savedProject?"https://github.com/gabrielaulenti-grave/jazz-club-studio/edit/main/studio/layout_patch.json":"https://github.com/gabrielaulenti-grave/jazz-club-studio/new/main/studio?filename=layout_patch.json";$("commitDialog").showModal()};
+$("projectSave").onclick=async()=>{
+if(check().issues.length||saving)return;
+persistDraft();
+if(studioServer){
+  const submitted=patch();saving=true;render();$("projectSave").textContent="Saving…";$("draftStatus").textContent="Committing layout to the project…";
+  try{
+    const res=await fetch("/api/layout",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-Studio-Request":"save-layout"},body:JSON.stringify({patch:submitted,expectedSha:projectSha})});
+    let data;try{data=await res.json()}catch{throw Error("Your session may have expired. Export your draft, then sign in again.")}
+    if(!res.ok)throw Error(data.error||"Save failed");
+    if(typeof data.sha!=="string")throw Error("Unexpected response; reload to verify the save.");
+    projectSha=data.sha;savedProject=submitted;projectState=decodePatch(submitted);persistDraft();
+    $("draftStatus").textContent=data.unchanged?"Project already up to date.":"Committed to GitHub. Blender validation and publishing are queued.";
+  }catch(e){$("draftStatus").textContent=e.message+" Your local draft is retained."}
+  finally{saving=false;$("projectSave").textContent="Save to project";render()}
+  return;
+}
+$("commitJson").value=JSON.stringify(patch(),null,2)+"\n";$("copyStatus").textContent="";$("githubEditor").href=savedProject?"https://github.com/gabrielaulenti-grave/jazz-club-studio/edit/main/studio/layout_patch.json":"https://github.com/gabrielaulenti-grave/jazz-club-studio/new/main/studio?filename=layout_patch.json";$("commitDialog").showModal()};
 $("copyPatch").onclick=async()=>{try{await navigator.clipboard.writeText($("commitJson").value);$("copyStatus").textContent="Copied. Paste into the GitHub editor and commit."}catch(e){$("commitJson").focus();$("commitJson").select();$("copyStatus").textContent="Select and copy the JSON manually."}};
 $("closeCommit").onclick=()=>$("commitDialog").close();
+if(studioServer){$("projectSave").textContent="Save to project";document.querySelector("#draftStatus").setAttribute("aria-live","polite")}
 restoreDraft();render();
 </script></body></html>
