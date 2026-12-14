@@ -63,7 +63,7 @@ const key="jazz-club-studio:draft:"+cat.baseline;
 function persistDraft(){if(staleDraft){$("draftStatus").textContent="Older draft: export it, then Load project layout before saving.";return}try{localStorage.setItem(key,JSON.stringify({patch:patch(),project:savedProject}));$("draftStatus").textContent="Draft saved on this device."}catch(e){$("draftStatus").textContent="Browser storage unavailable. Export JSON to keep a backup."}}
 function restoreDraft(){
 state=clone(projectState);
-try{const raw=localStorage.getItem(key);if(raw){const d=JSON.parse(raw);const next=decodePatch(d.patch);const oldProject=d.project?decodePatch(d.project):clone(defaults);if(JSON.stringify(next)!==JSON.stringify(oldProject)){state=next;staleDraft=!!studioServer&&JSON.stringify(oldProject)!==JSON.stringify(projectState);$("draftStatus").textContent=JSON.stringify(oldProject)!==JSON.stringify(projectState)?"Restored your local draft. A newer project layout exists. Export your draft, then Load project layout and review before importing your edits again.":"Local draft restored."}else{$("draftStatus").textContent="Loaded current project layout."}}else{$("draftStatus").textContent="Loaded current project layout. Edits autosave on this device."}}catch(e){$("draftStatus").textContent="Couldn't restore the local draft. Import your JSON backup if needed."}
+try{const raw=localStorage.getItem(key);if(raw){const d=JSON.parse(raw);const next=decodePatch(d.patch);const oldProject=d.project?decodePatch(d.project):clone(defaults);if(JSON.stringify(next)!==JSON.stringify(oldProject)){state=next;staleDraft=JSON.stringify(oldProject)!==JSON.stringify(projectState);$("draftStatus").textContent=JSON.stringify(oldProject)!==JSON.stringify(projectState)?"Restored your local draft. A newer project layout exists. Export your draft, then Load project layout and review before importing your edits again.":"Local draft restored."}else{$("draftStatus").textContent="Loaded current project layout."}}else{$("draftStatus").textContent="Loaded current project layout. Edits autosave on this device."}}catch(e){$("draftStatus").textContent="Couldn't restore the local draft. Import your JSON backup if needed."}
 }
 $("projectLoad").onclick=()=>{if(staleDraft&&!confirm("Replace the older draft with the latest project layout? Export your draft first if you want to keep it."))return;staleDraft=false;const old=clone(state);state=clone(projectState);record(old)};
 $("load").onclick=()=>$("file").click();$("file").onchange=async()=>{try{const next=decodePatch(JSON.parse(await $("file").files[0].text()));const old=clone(state);state=next;record(old)}catch(e){$("status").textContent=e.message;$("status").className="status bad"}finally{$("file").value=""}};
@@ -101,7 +101,7 @@ $("connectToken").onclick=async()=>{
   connecting=true;$("connectToken").disabled=true;render();
   try{
     const remote=await readGitHub(token),oldProject=projectState,hasDraft=!same(state,oldProject);
-    staleDraft=hasDraft&&!same(oldProject,remote.state);
+    staleDraft=hasDraft&&(staleDraft||!same(oldProject,remote.state));
     githubToken=token;projectSha=remote.sha;savedProject=remote.patch;projectState=remote.state;
     if(!hasDraft){state=clone(projectState);past=[];future=[]}
     if(!staleDraft)persistDraft();
