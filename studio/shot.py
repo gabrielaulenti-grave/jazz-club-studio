@@ -28,7 +28,8 @@ def validate(p):
     for v in p["lights"].values():number(v,0,1)
     number(p["exposure"],-3,3);number(p["haze"],0,.005)
 
-def proxies():
+def proxies(blocking=None):
+    blocking=blocking or {}
     # Simple neutral performers for scale, eye line and light only, not final likenesses.
     def mat(n,color):
         m=bpy.data.materials.new("Shot proxy "+n);m.use_nodes=True
@@ -41,7 +42,8 @@ def proxies():
         o=bpy.context.object;o.name="Shot proxy "+name;o.scale=scale;o.rotation_euler.z=heading;o.data.materials.append(m)
         for poly in o.data.polygons:poly.use_smooth=True
     for n,v in PERFORMERS.items():
-        x,y,z=v["head"];a=math.radians(v["heading"])
+        if n in blocking and blocking[n] is None:continue
+        x,y,z=blocking.get(n,v["head"]);a=math.radians(v["heading"])
         def pos(dx,dy,dz):return (x+dx*math.cos(a)-dy*math.sin(a),y+dx*math.sin(a)+dy*math.cos(a),z+dz)
         skin=mat(n+" skin",v["skin"]);hair=mat(n+" hair",v["hair"])
         w=.44 if n in ("lilly","pianist") else .57
@@ -74,7 +76,7 @@ def main():
     scene.view_settings.exposure=p["exposure"]
     scene["haze_density"]=p["haze"]
     haze=bpy.data.objects["E3 Optional haze"];haze.hide_render=haze.hide_viewport=p["haze"]==0
-    if p["standins"]:proxies()
+    if p["standins"]:proxies(json.loads(args[2]) if len(args)>2 else None)
     scene.update_tag();scene.frame_set(scene.frame_current);bpy.context.view_layer.update()
     assert all(abs(scene["dim_"+k]-v)<1e-6 for k,v in p["lights"].items())
     scene.render.resolution_x=640;scene.render.resolution_y=360;scene.render.resolution_percentage=100
