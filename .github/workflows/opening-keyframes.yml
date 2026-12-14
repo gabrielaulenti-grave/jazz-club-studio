@@ -1,0 +1,72 @@
+name: Opening keyframes
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/opening-keyframes.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: opening-keyframes
+  cancel-in-progress: false
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        frame: [wide-guide, wide-clean, entrance-guide, close-clean, singing-guide]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: venue-reference-library-F
+          run-id: '49158931087'
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Restore shared Blender archive
+        id: blender-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/studio-blender/4.2.0
+          key: studio-blender-linux-x64-4.2.0-v1
+      - name: Install Blender dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pil libgl1 libx11-6 libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 libsm6
+      - name: Install verified Blender 4.2.0
+        run: bash studio/install_blender.sh
+      - name: Cache verified archive before rendering
+        if: steps.blender-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/studio-blender/4.2.0
+          key: studio-blender-linux-x64-4.2.0-v1
+      - name: Render requested composition and lighting
+        run: |
+          echo '25ad47740f03efa91554d3b015fd6007ef282f6ac8f255aa43aaf2aa56da25b1  baseline/club-reference-library.blend' | sha256sum -c
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          frame=os.environ["FRAME"]
+          p=json.loads(Path("studio/opening_storyboard.json").read_text())["shots"][0 if frame.startswith("wide") else 1]
+          p["standins"]=not frame.endswith("clean")
+          blocking={"lilly":[2.0,14.0,6.42]} if frame=="wide-guide" else {"lilly":None} if frame=="entrance-guide" else {}
+          Path("request.json").write_text(json.dumps(p))
+          Path("blocking.json").write_text(json.dumps(blocking))
+          PY
+          blender -b baseline/club-reference-library.blend -t 2 --python-exit-code 1 --python studio/shot.py -- request.json shot-output "$(cat blocking.json)"
+          cp blocking.json shot-output/
+        env:
+          FRAME: ${{ matrix.frame }}
+          test -s shot-output/preview.png
+          test -s shot-output/preview.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opening-${{ matrix.frame }}
+          path: shot-output/
+          retention-days: 30
+          if-no-files-found: error
