@@ -1,0 +1,8 @@
+name = "jazz-club-studio"
+main = "index.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+# Configure ACCESS_TEAM_DOMAIN, ACCESS_AUD, OWNER_EMAIL in the dashboard.
+# GITHUB_TOKEN is a secret, never checked into source.
