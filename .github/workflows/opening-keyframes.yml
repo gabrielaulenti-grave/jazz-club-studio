@@ -60,10 +60,10 @@ jobs:
           PY
           blender -b baseline/club-reference-library.blend -t 2 --python-exit-code 1 --python studio/shot.py -- request.json shot-output "$(cat blocking.json)"
           cp blocking.json shot-output/
-        env:
-          FRAME: ${{ matrix.frame }}
           test -s shot-output/preview.png
           test -s shot-output/preview.json
+        env:
+          FRAME: ${{ matrix.frame }}
       - uses: actions/upload-artifact@v4
         with:
           name: opening-${{ matrix.frame }}
