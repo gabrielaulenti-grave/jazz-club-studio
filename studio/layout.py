@@ -129,7 +129,7 @@ def validate(cat,patch):
 def apply(cat,patch):
     edits=validate(cat,patch)
     scene=bpy.context.scene
-    changed=set()
+    changed=set();expected={}
     before={o.name:([list(r) for r in o.matrix_basis],o.hide_render,o.hide_viewport) for o in scene.objects}
     for g in cat["groups"]:
         if g["id"] not in edits:continue
@@ -138,11 +138,17 @@ def apply(cat,patch):
         for name in g["members"]:
             o=bpy.data.objects[name]
             assert o.parent is None,("unexpected parent",name)
-            o.matrix_world=delta@o.matrix_world
+            target=delta@o.matrix_world
+            expected[name]=target.copy()
+            o.matrix_world=target
             o.hide_render=e["hidden"];o.hide_viewport=e["hidden"]
             changed.add(name)
     bpy.context.view_layer.update()
     assert set(before)=={o.name for o in scene.objects}
+    for name,target in expected.items():
+        # All editable members are unparented; basis remains valid even hidden.
+        actual=bpy.data.objects[name].matrix_basis
+        assert max(abs(a-b) for row,ref in zip(actual,target) for a,b in zip(row,ref))<1e-4,(name,"transform mismatch")
     assert all(before[o.name]==([list(r) for r in o.matrix_basis],o.hide_render,o.hide_viewport) for o in scene.objects if o.name not in changed)
     return {"changed_objects":len(changed),"edited_groups":len(edits),"baseline":BASELINE,"patch":patch}
 def main():
@@ -155,7 +161,7 @@ def main():
         (out/"set-editor.html").write_text(template.replace("__LAYOUT_JSON__",json.dumps(cat).replace("</","<\\/")))
         # Smoke test: hide entrance-axis table as a reversible edit. No production changes.
         g=min(cat["groups"],key=lambda g:dist(g["center"],[0,-10]))
-        patch={"schema":SCHEMA,"baseline":BASELINE,"edits":[{"id":g["id"],"x":g["center"][0],"y":g["center"][1],"rotation":0,"hidden":True}]}
+        patch={"schema":SCHEMA,"baseline":BASELINE,"edits":[{"id":g["id"],"x":g["center"][0]+.25,"y":g["center"][1],"rotation":90,"hidden":True}]}
         result=apply(cat,patch)
         assert all(bpy.data.objects[n].hide_render for n in g["members"])
         (out/"smoke-test.json").write_text(json.dumps(result,indent=2))
