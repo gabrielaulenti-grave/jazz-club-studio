@@ -4,9 +4,7 @@ on:
   push:
     paths:
       - 'studio/layout.py'
-      - 'studio/editor.html'
       - 'studio/layout_patch.json'
-      - '.github/workflows/studio-set-editor.yml'
 permissions:
   contents: read
   actions: read
