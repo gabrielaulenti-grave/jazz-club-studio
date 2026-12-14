@@ -33,7 +33,7 @@ for(const g of groups){const e=state[g.id],sel=g.id===selected,bad=ck.bad.has(g.
 for(const p of g.parts){const b=p.bounds.map((v,i)=>v-g.center[i%2]);rect(b,{fill:p.kind==="chair"?"#695044":"#934459",stroke:col,"stroke-width":sel?".13":".06",rx:p.kind==="table"?".65":".22"},node)}
 add("circle",{cx:0,cy:0,r:".20",fill:"#e8bc79"},node);add("text",{x:0,y:".38",fill:"#fff","font-size":".60","font-weight":"bold","text-anchor":"middle","pointer-events":"none"},node,g.id.slice(-2));if(e.hidden)add("text",{x:0,y:"1.05",fill:"#fff","font-size":".48","text-anchor":"middle"},node,"HIDDEN");
 }
-const e=state[selected];$("pick").value=selected;$("selected").textContent=groups.find(g=>g.id===selected).label+(e.hidden?" · hidden":"");$("x").value=+e.x.toFixed(3);$("y").value=+e.y.toFixed(3);$("angle").value=e.rotation;$("hide").checked=e.hidden;$("undo").disabled=!past.length;$("redo").disabled=!future.length;$("save").disabled=!!ck.issues.length;$("projectSave").disabled=saving||!!ck.issues.length;
+const e=state[selected];$("pick").value=selected;$("selected").textContent=groups.find(g=>g.id===selected).label+(e.hidden?" · hidden":"");$("x").value=+e.x.toFixed(3);$("y").value=+e.y.toFixed(3);$("angle").value=e.rotation;$("hide").checked=e.hidden;$("undo").disabled=!past.length;$("redo").disabled=!future.length;$("save").disabled=!!ck.issues.length;$("projectSave").disabled=saving||staleDraft||!!ck.issues.length;
 const s=$("status");s.className="status "+(ck.issues.length?"bad":ck.entrance.length?"":"ok");s.textContent=ck.issues.length?ck.issues.join("; "):ck.entrance.length?"Entrance approach currently intersects: "+ck.entrance.join(", ")+". Existing overlaps are allowed; clear them if desired.":"No new plan overlaps detected. Entrance approach clear.";
 }
 function record(old){if(JSON.stringify(old)!==JSON.stringify(state)){past.push(old);if(past.length>100)past.shift();future=[]}persistDraft();render()}
@@ -57,17 +57,17 @@ for(const e of p.edits){if(!e||!Object.hasOwn(next,e.id)||seen.has(e.id)||typeof
 return next
 }
 let savedProject=JSON.parse($("project-data").textContent),projectState=savedProject?decodePatch(savedProject):clone(defaults);
-const studioServer=JSON.parse($("studio-server").textContent);let projectSha=studioServer?.sha??null,saving=false;
+const studioServer=JSON.parse($("studio-server").textContent);let projectSha=studioServer?.sha??null,saving=false,staleDraft=false;
 const key="jazz-club-studio:draft:"+cat.baseline;
-function persistDraft(){try{localStorage.setItem(key,JSON.stringify({patch:patch(),project:savedProject}));$("draftStatus").textContent="Draft saved on this device."}catch(e){$("draftStatus").textContent="Browser storage unavailable. Export JSON to keep a backup."}}
+function persistDraft(){if(staleDraft){$("draftStatus").textContent="Older draft: export it, then Load project layout before saving.";return}try{localStorage.setItem(key,JSON.stringify({patch:patch(),project:savedProject}));$("draftStatus").textContent="Draft saved on this device."}catch(e){$("draftStatus").textContent="Browser storage unavailable. Export JSON to keep a backup."}}
 function restoreDraft(){
 state=clone(projectState);
-try{const raw=localStorage.getItem(key);if(raw){const d=JSON.parse(raw);const next=decodePatch(d.patch);const oldProject=d.project?decodePatch(d.project):clone(defaults);if(JSON.stringify(next)!==JSON.stringify(oldProject)){state=next;$("draftStatus").textContent=JSON.stringify(oldProject)!==JSON.stringify(projectState)?"Restored your local draft. A newer project layout exists; choose Load project layout to switch.":"Local draft restored."}else{$("draftStatus").textContent="Loaded current project layout."}}else{$("draftStatus").textContent="Loaded current project layout. Edits autosave on this device."}}catch(e){$("draftStatus").textContent="Couldn't restore the local draft. Import your JSON backup if needed."}
+try{const raw=localStorage.getItem(key);if(raw){const d=JSON.parse(raw);const next=decodePatch(d.patch);const oldProject=d.project?decodePatch(d.project):clone(defaults);if(JSON.stringify(next)!==JSON.stringify(oldProject)){state=next;staleDraft=!!studioServer&&JSON.stringify(oldProject)!==JSON.stringify(projectState);$("draftStatus").textContent=JSON.stringify(oldProject)!==JSON.stringify(projectState)?"Restored your local draft. A newer project layout exists. Export your draft, then Load project layout and review before importing your edits again.":"Local draft restored."}else{$("draftStatus").textContent="Loaded current project layout."}}else{$("draftStatus").textContent="Loaded current project layout. Edits autosave on this device."}}catch(e){$("draftStatus").textContent="Couldn't restore the local draft. Import your JSON backup if needed."}
 }
-$("projectLoad").onclick=()=>{const old=clone(state);state=clone(projectState);record(old)};
+$("projectLoad").onclick=()=>{if(staleDraft&&!confirm("Replace the older draft with the latest project layout? Export your draft first if you want to keep it."))return;staleDraft=false;const old=clone(state);state=clone(projectState);record(old)};
 $("load").onclick=()=>$("file").click();$("file").onchange=async()=>{try{const next=decodePatch(JSON.parse(await $("file").files[0].text()));const old=clone(state);state=next;record(old)}catch(e){$("status").textContent=e.message;$("status").className="status bad"}finally{$("file").value=""}};
 $("projectSave").onclick=async()=>{
-if(check().issues.length||saving)return;
+if(check().issues.length||saving||staleDraft)return;
 persistDraft();
 if(studioServer){
   const submitted=patch();saving=true;render();$("projectSave").textContent="Saving…";$("draftStatus").textContent="Committing layout to the project…";
