@@ -23,19 +23,24 @@ jobs:
           run-id: '49158931087'
           github-token: ${{ github.token }}
           path: baseline
-      - name: Install official Blender 4.2 LTS
+      - name: Restore shared Blender archive
+        id: blender-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/studio-blender/4.2.0
+          key: studio-blender-linux-x64-4.2.0-v1
+      - name: Install Blender dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y python3-pil libgl1 libx11-6 libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 libsm6
-          version=4.2.0
-          archive="blender-$version-linux-x64.tar.xz"
-          base=https://download.blender.org/release/Blender4.2
-          cd "$RUNNER_TEMP"
-          curl --fail --location --retry 4 --retry-all-errors --max-time 300 -o "$archive" "$base/$archive"
-          curl --fail --location --retry 4 --retry-all-errors --max-time 60 -o checksums.txt "$base/blender-$version.sha256"
-          grep -F "$archive" checksums.txt | sha256sum --check
-          tar -xf "$archive"
-          echo "$RUNNER_TEMP/blender-$version-linux-x64" >> "$GITHUB_PATH"
+      - name: Install verified Blender 4.2.0
+        run: bash studio/install_blender.sh
+      - name: Cache verified archive before rendering
+        if: steps.blender-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/studio-blender/4.2.0
+          key: studio-blender-linux-x64-4.2.0-v1
       - name: Verify canonical baseline and export interactive editor
         run: |
           /usr/bin/python3 - <<'PY'
