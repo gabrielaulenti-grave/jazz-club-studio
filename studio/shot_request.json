@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "shot-stage-ensemble-001",
+  "name": "Stage ensemble",
+  "layout": {
+    "schema": 1,
+    "baseline": "pass-F:16713432063",
+    "edits": [
+      {
+        "id": "table-01",
+        "x": -9,
+        "y": -10,
+        "rotation": 90,
+        "hidden": false
+      },
+      {
+        "id": "table-03",
+        "x": -13.75,
+        "y": -17.25,
+        "rotation": 90,
+        "hidden": false
+      },
+      {
+        "id": "table-04",
+        "x": -7,
+        "y": -17.25,
+        "rotation": 90,
+        "hidden": false
+      }
+    ]
+  },
+  "camera": {
+    "position": [
+      0,
+      2,
+      5.5
+    ],
+    "yaw": 0,
+    "pitch": -7.35237,
+    "lens": 24,
+    "dof": false,
+    "fstop": 2.8,
+    "focus": 10
+  },
+  "lights": {
+    "house": 0.55,
+    "stage": 0.85,
+    "ceiling": 0.65,
+    "tables": 0.45,
+    "sconces": 1,
+    "bar": 1,
+    "ambient": 0.4,
+    "lilly_key": 1,
+    "lilly_fill": 0.72,
+    "lilly_rim": 1,
+    "pianist_key": 0.72,
+    "pianist_fill": 0.8,
+    "trumpeter_key": 0.72,
+    "trumpeter_fill": 0.65,
+    "bassist_key": 0.8,
+    "bassist_fill": 0.9,
+    "drummer_key": 0.72,
+    "drummer_fill": 0.8,
+    "band_back": 0.9,
+    "curtain": 0.9
+  },
+  "exposure": 1,
+  "haze": 0.00125,
+  "standins": true
+}
