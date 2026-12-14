@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jazz Club Studio | Set Editor</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="referrer" content="no-referrer"><title>Jazz Club Studio | Set Editor</title>
 <style>
 :root{color-scheme:dark;--bg:#141314;--panel:#211e20;--line:#4d4241;--gold:#d6b076;--red:#933e4e}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f1e9df;font:15px system-ui,sans-serif}header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 12px}small,.muted{color:#b8aaa3}main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;max-width:1300px;margin:auto;padding:14px}section{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:12px}.plan{display:grid;place-items:center;min-height:0}svg{width:100%;height:min(70vh,670px);touch-action:none;user-select:none;display:block}.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}button,select,input{font:inherit;color:inherit;border:1px solid #685d58;border-radius:7px;background:#332b2b;padding:9px 11px}button{cursor:pointer}button.primary{background:var(--gold);color:#21180f;font-weight:700}button:disabled{opacity:.4;cursor:default}label{display:block;margin:10px 0 5px}input[type=number],select{width:100%}.coords{display:grid;grid-template-columns:1fr 1fr;gap:8px}.status{font-size:13px;line-height:1.45;margin-top:10px;color:#d8bc8e}.status.bad{color:#f3a2a0}.status.ok{color:#a2d1a6}.group{cursor:grab}.group:active{cursor:grabbing}details{margin-top:14px}summary{cursor:pointer}p{line-height:1.45}#selected{color:var(--gold)}@media(max-width:750px){main{grid-template-columns:1fr;padding:8px;gap:8px}svg{height:min(62vh,560px)}header{padding:12px}aside{display:grid;gap:8px}}
 </style></head><body>
-<header><div><h1>Jazz Club Studio · Set editor</h1><small>Pass F / canonical layout · floor-plan mode</small></div><div class="toolbar"><button id="undo">Undo</button><button id="redo">Redo</button><button id="reset">Reset all</button><button id="projectSave" class="primary">Save to project</button><button id="save">Export layout JSON</button><button id="projectLoad">Load project layout</button><button id="load">Import</button><input id="file" type="file" accept=".json,application/json" hidden></div></header>
+<header><div><h1>Jazz Club Studio · Set editor</h1><small>Pass F / canonical layout · floor-plan mode</small></div><div class="toolbar"><button id="undo">Undo</button><button id="redo">Redo</button><button id="reset">Reset all</button><button id="projectSave" class="primary">Save to project</button><button id="connectGitHub">Connect GitHub</button><button id="save">Export layout JSON</button><button id="projectLoad">Load project layout</button><button id="load">Import</button><input id="file" type="file" accept=".json,application/json" hidden></div></header>
 <main><section class="plan"><div style="width:100%"><div class="toolbar"><label style="margin:0"><input type="checkbox" id="snap" checked> Snap to 0.25 ft</label><label style="margin:0"><input type="checkbox" id="aisle" checked> Entrance approach</label></div><svg id="plan" viewBox="-19 -21 38 42" role="img" aria-label="Interactive floor plan; stage at top, entrance at bottom"></svg><small>Tap or drag a table group. The plan shows actual exported furniture bounds. Gold outlines indicate selection; pink indicates a newly introduced overlap. No ray tracing occurs here.</small></div></section>
 <aside><section><h2>Furniture</h2><label for="pick">Select group</label><select id="pick"></select><p id="selected"></p><div class="coords"><div><label for="x">X (ft)</label><input id="x" type="number" step=".25" min="-18" max="18"></div><div><label for="y">Y (ft)</label><input id="y" type="number" step=".25" min="-20" max="20"></div></div><label for="angle">Rotation (degrees)</label><input id="angle" type="number" step="15" min="-180" max="180"><div class="toolbar"><button id="rotL">−90°</button><button id="rotR">+90°</button><button id="restore">Reset group</button></div><label><input type="checkbox" id="hide"> Hide entire group</label><small>Includes both chairs, table, cloth, rose, glass, lamp and associated light.</small><div id="status" class="status" role="status" aria-live="polite"></div></section>
-<section><h2>Layout workflow</h2><p>Edits autosave on this browser. Save to project copies the patch for a signed-in GitHub upload; a successful build applies it to Blender and publishes the saved project layout. The original model and renders are never overwritten.</p><p id="draftStatus" class="muted" role="status"></p><p class="muted">Fixed walls, bar, stage, dance floor, banquettes and columns are read-only in this version. The red entrance region is a proposed clear approach, not a building-code certification.</p><details><summary>About rendering</summary><p>Layout patches are applied to the canonical Blender file and checked before rendering. This editor is a plan preview, not a live photorealistic viewport. AI beauty passes remain a separate post-render operation.</p></details></section></aside>
+<section><h2>Layout workflow</h2><p>Edits autosave on this browser. Connect GitHub once per open page, then Save to project commits directly; a successful build applies it to Blender and publishes the saved project layout. The original model and renders are never overwritten.</p><p id="draftStatus" class="muted" role="status"></p><p class="muted">Fixed walls, bar, stage, dance floor, banquettes and columns are read-only in this version. The red entrance region is a proposed clear approach, not a building-code certification.</p><details><summary>About rendering</summary><p>Layout patches are applied to the canonical Blender file and checked before rendering. This editor is a plan preview, not a live photorealistic viewport. AI beauty passes remain a separate post-render operation.</p></details></section></aside>
 </main>
-<dialog id="commitDialog" style="width:min(92vw,520px);background:#211e20;color:#f1e9df;border:1px solid #685d58;border-radius:12px;padding:18px"><h2>Save layout to GitHub</h2><p>Copy the JSON below, then open GitHub. Save it as <code>studio/layout_patch.json</code> on the main branch. GitHub handles your sign-in and the studio workflow validates the change.</p><textarea id="commitJson" readonly rows="8" style="width:100%;background:#141314;color:#fff;font:12px monospace"></textarea><p id="copyStatus" role="status"></p><div class="toolbar"><button id="copyPatch" class="primary">Copy JSON</button><a id="githubEditor" target="_blank" rel="noopener noreferrer" style="color:#d6b076;padding:9px">Open GitHub editor</a><button id="closeCommit">Close</button></div><small>Saving locally does not modify the production model. GitHub requires you to commit the file.</small></dialog>
+<dialog id="commitDialog" style="width:min(92vw,520px);background:#211e20;color:#f1e9df;border:1px solid #685d58;border-radius:12px;padding:18px"><h2>Connect GitHub</h2><p>Use a fine-grained token restricted to jazz-club-studio with Contents read/write. Only enter it on the official studio address you trust. The token stays in page memory, is sent only to GitHub, and is discarded on refresh or disconnect.</p><label for="githubToken">GitHub access token</label><input id="githubToken" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%"><p id="copyStatus" role="status"></p><div class="toolbar"><button id="connectToken" class="primary">Connect</button><button id="closeCommit">Cancel</button></div><small>GitHub grants access to repository contents, not just this layout file. Revoke the token if you suspect exposure.</small></dialog>
 <script type="application/json" id="project-data">null</script>
 <script type="application/json" id="studio-server">null</script>
 <script type="application/json" id="data">__LAYOUT_JSON__</script>
@@ -33,7 +33,7 @@ for(const g of groups){const e=state[g.id],sel=g.id===selected,bad=ck.bad.has(g.
 for(const p of g.parts){const b=p.bounds.map((v,i)=>v-g.center[i%2]);rect(b,{fill:p.kind==="chair"?"#695044":"#934459",stroke:col,"stroke-width":sel?".13":".06",rx:p.kind==="table"?".65":".22"},node)}
 add("circle",{cx:0,cy:0,r:".20",fill:"#e8bc79"},node);add("text",{x:0,y:".38",fill:"#fff","font-size":".60","font-weight":"bold","text-anchor":"middle","pointer-events":"none"},node,g.id.slice(-2));if(e.hidden)add("text",{x:0,y:"1.05",fill:"#fff","font-size":".48","text-anchor":"middle"},node,"HIDDEN");
 }
-const e=state[selected];$("pick").value=selected;$("selected").textContent=groups.find(g=>g.id===selected).label+(e.hidden?" · hidden":"");$("x").value=+e.x.toFixed(3);$("y").value=+e.y.toFixed(3);$("angle").value=e.rotation;$("hide").checked=e.hidden;$("undo").disabled=!past.length;$("redo").disabled=!future.length;$("save").disabled=!!ck.issues.length;$("projectSave").disabled=saving||staleDraft||!!ck.issues.length;
+const e=state[selected];$("pick").value=selected;$("selected").textContent=groups.find(g=>g.id===selected).label+(e.hidden?" · hidden":"");$("x").value=+e.x.toFixed(3);$("y").value=+e.y.toFixed(3);$("angle").value=e.rotation;$("hide").checked=e.hidden;$("undo").disabled=!past.length;$("redo").disabled=!future.length;$("save").disabled=!!ck.issues.length;$("projectSave").disabled=saving||connecting||staleDraft||!!ck.issues.length;$("connectGitHub").disabled=saving||connecting||!!studioServer;$("connectGitHub").textContent=studioServer?"Access connected":githubToken?"Disconnect GitHub":"Connect GitHub";
 const s=$("status");s.className="status "+(ck.issues.length?"bad":ck.entrance.length?"":"ok");s.textContent=ck.issues.length?ck.issues.join("; "):ck.entrance.length?"Entrance approach currently intersects: "+ck.entrance.join(", ")+". Existing overlaps are allowed; clear them if desired.":"No new plan overlaps detected. Entrance approach clear.";
 }
 function record(old){if(JSON.stringify(old)!==JSON.stringify(state)){past.push(old);if(past.length>100)past.shift();future=[]}persistDraft();render()}
@@ -58,6 +58,7 @@ return next
 }
 let savedProject=JSON.parse($("project-data").textContent),projectState=savedProject?decodePatch(savedProject):clone(defaults);
 const studioServer=JSON.parse($("studio-server").textContent);let projectSha=studioServer?.sha??null,saving=false,staleDraft=false;
+let githubToken=null,connecting=false;
 const key="jazz-club-studio:draft:"+cat.baseline;
 function persistDraft(){if(staleDraft){$("draftStatus").textContent="Older draft: export it, then Load project layout before saving.";return}try{localStorage.setItem(key,JSON.stringify({patch:patch(),project:savedProject}));$("draftStatus").textContent="Draft saved on this device."}catch(e){$("draftStatus").textContent="Browser storage unavailable. Export JSON to keep a backup."}}
 function restoreDraft(){
@@ -66,6 +67,51 @@ try{const raw=localStorage.getItem(key);if(raw){const d=JSON.parse(raw);const ne
 }
 $("projectLoad").onclick=()=>{if(staleDraft&&!confirm("Replace the older draft with the latest project layout? Export your draft first if you want to keep it."))return;staleDraft=false;const old=clone(state);state=clone(projectState);record(old)};
 $("load").onclick=()=>$("file").click();$("file").onchange=async()=>{try{const next=decodePatch(JSON.parse(await $("file").files[0].text()));const old=clone(state);state=next;record(old)}catch(e){$("status").textContent=e.message;$("status").className="status bad"}finally{$("file").value=""}};
+// Direct GitHub connection: fixed origin, repository, branch and file.
+const GH_REPO="https://api.github.com/repos/gabrielaulenti-grave/jazz-club-studio";
+const GH_FILE=GH_REPO+"/contents/studio/layout_patch.json";
+const shaOK=s=>typeof s==="string"&&/^[a-f0-9]{40}$/.test(s);
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+async function githubRequest(url,token,method="GET",body){
+  if(![GH_REPO,GH_FILE,GH_FILE+"?ref=main"].includes(url))throw Error("Unexpected GitHub endpoint.");
+  return fetch(url,{method,credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",headers:{"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});
+}
+function githubError(status){if(status===401||status===403)return "GitHub rejected access. Check token expiry and repository permissions.";if(status===409||status===422)return "GitHub rejected the revision. Reload or reconnect and review the current project layout.";return "GitHub request failed (HTTP "+status+")."}
+async function readGitHub(token){
+  const r=await githubRequest(GH_FILE+"?ref=main",token);
+  if(r.status===404){
+    const repo=await githubRequest(GH_REPO,token);
+    if(!repo.ok)throw Error(githubError(repo.status));
+    const info=await repo.json();
+    if(info.full_name!=="gabrielaulenti-grave/jazz-club-studio"||info.default_branch!=="main")throw Error("Unexpected repository.");
+    return {sha:null,patch:null,state:clone(defaults)}
+  }
+  if(!r.ok)throw Error(githubError(r.status));
+  const d=await r.json();
+  if(d.type!=="file"||d.path!=="studio/layout_patch.json"||d.encoding!=="base64"||!shaOK(d.sha)||typeof d.content!=="string"||d.content.length>32000)throw Error("Unexpected layout file response.");
+  const p=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(d.content.replace(/\s/g,"")),c=>c.charCodeAt(0))));
+  return {sha:d.sha,patch:p,state:decodePatch(p)}
+}
+function showConnection(){ $("githubToken").value="";$("copyStatus").textContent="";$("commitDialog").showModal();$("githubToken").focus() }
+$("connectGitHub").onclick=()=>{if(githubToken){githubToken=null;projectSha=null;$("draftStatus").textContent="Disconnected. Local draft retained.";render()}else showConnection()};
+$("connectToken").onclick=async()=>{
+  if(connecting)return;
+  const token=$("githubToken").value.trim();$("githubToken").value="";
+  if(!token.startsWith("github_pat_")){$("copyStatus").textContent="Enter a fine-grained GitHub token.";return}
+  connecting=true;$("connectToken").disabled=true;render();
+  try{
+    const remote=await readGitHub(token),oldProject=projectState,hasDraft=!same(state,oldProject);
+    staleDraft=hasDraft&&!same(oldProject,remote.state);
+    githubToken=token;projectSha=remote.sha;savedProject=remote.patch;projectState=remote.state;
+    if(!hasDraft){state=clone(projectState);past=[];future=[]}
+    if(!staleDraft)persistDraft();
+    $("commitDialog").close();
+    $("draftStatus").textContent=staleDraft?"GitHub has a newer layout. Export your draft, then Load project layout and review before importing again.":"GitHub connected. Save to project will commit directly.";
+  }catch(e){$("copyStatus").textContent=e.message||"Connection failed."}
+  finally{connecting=false;$("connectToken").disabled=false;render()}
+};
+$("closeCommit").onclick=()=>{if(!connecting){$("githubToken").value="";$("commitDialog").close()}};
+$("commitDialog").addEventListener("cancel",e=>{if(connecting)e.preventDefault();else $("githubToken").value=""});
 $("projectSave").onclick=async()=>{
 if(check().issues.length||saving||staleDraft)return;
 persistDraft();
@@ -82,9 +128,22 @@ if(studioServer){
   finally{saving=false;$("projectSave").textContent="Save to project";render()}
   return;
 }
-$("commitJson").value=JSON.stringify(patch(),null,2)+"\n";$("copyStatus").textContent="";$("githubEditor").href=savedProject?"https://github.com/gabrielaulenti-grave/jazz-club-studio/edit/main/studio/layout_patch.json":"https://github.com/gabrielaulenti-grave/jazz-club-studio/new/main/studio?filename=layout_patch.json";$("commitDialog").showModal()};
-$("copyPatch").onclick=async()=>{try{await navigator.clipboard.writeText($("commitJson").value);$("copyStatus").textContent="Copied. Paste into the GitHub editor and commit."}catch(e){$("commitJson").focus();$("commitJson").select();$("copyStatus").textContent="Select and copy the JSON manually."}};
-$("closeCommit").onclick=()=>$("commitDialog").close();
+if(!githubToken){showConnection();return}
+const submitted=patch(),token=githubToken,expected=projectSha;
+saving=true;render();$("projectSave").textContent="Saving…";$("draftStatus").textContent="Checking project revision…";
+try{
+  const remote=await readGitHub(token);
+  if(remote.sha!==expected){staleDraft=true;projectSha=remote.sha;savedProject=remote.patch;projectState=remote.state;throw Error("The project changed. Export your draft, then Load project layout before reviewing and saving again.")}
+  if(same(decodePatch(submitted),remote.state)){savedProject=remote.patch;projectState=remote.state;persistDraft();$("draftStatus").textContent="Project already up to date.";return}
+  const content=btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(submitted,null,2)+"\n")));
+  const res=await githubRequest(GH_FILE,token,"PUT",{message:"Save studio layout",content,branch:"main",...(expected?{sha:expected}:{})});
+  if(!res.ok)throw Error(githubError(res.status));
+  const data=await res.json();
+  if(!shaOK(data.content?.sha)||!shaOK(data.commit?.sha))throw Error("Unexpected GitHub response. Reconnect to verify the save.");
+  projectSha=data.content.sha;savedProject=submitted;projectState=decodePatch(submitted);persistDraft();$("draftStatus").textContent="Committed to GitHub. Blender validation is separate; see GitHub Actions for the result.";
+}catch(e){$("draftStatus").textContent=(e.message||"Save failed.")+" Local draft retained."}
+finally{saving=false;$("projectSave").textContent="Save to project";render()}
+};
 if(studioServer){$("projectSave").textContent="Save to project";document.querySelector("#draftStatus").setAttribute("aria-live","polite")}
 restoreDraft();render();
 </script></body></html>
