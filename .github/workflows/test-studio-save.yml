@@ -1,0 +1,16 @@
+name: Studio — Save service tests
+on:
+  push:
+    paths:
+      - 'studio/worker/**'
+      - '.github/workflows/test-studio-save.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --check studio/worker/index.mjs && node --test studio/worker/test.mjs
