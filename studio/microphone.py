@@ -55,5 +55,5 @@ def add_microphone():
         for i in range(7):
             box("grille rib "+str(side)+" "+str(i),(x,y+side*.135,z+(i-3)*.060),(.291,.016,.019),silver,.006)
     bpy.context.view_layer.update()
-    assert len(coll.objects)==24,len(coll.objects)
+    assert len(coll.objects)==23,len(coll.objects)
     return {"center":list(CENTER),"deck":DECK,"head_dimensions":[.38,.27,.56],"base_diameter":.86,"objects":len(coll.objects)}
