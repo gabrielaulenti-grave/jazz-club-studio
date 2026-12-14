@@ -8,6 +8,7 @@ from layout import catalog, apply
 from performance_cues import set_levels
 from stage_blocking import PERFORMERS
 from performance_calibration import BALANCED
+from microphone import add_microphone
 
 def exact(obj,keys):
     if not isinstance(obj,dict) or set(obj)!=set(keys):raise ValueError("Unexpected shot fields")
@@ -61,6 +62,7 @@ def main():
     out=Path(args[1]).resolve();out.mkdir(parents=True,exist_ok=True)
     scene=bpy.context.scene
     result=apply(catalog(),p["layout"])
+    mic=add_microphone()
     c=p["camera"];yaw,pitch=map(math.radians,[c["yaw"],c["pitch"]])
     forward=Vector((math.sin(yaw)*math.cos(pitch),math.cos(yaw)*math.cos(pitch),math.sin(pitch)))
     d=bpy.data.cameras.new("Storyboard preview");o=bpy.data.objects.new("Storyboard preview",d);scene.collection.objects.link(o)
@@ -81,5 +83,5 @@ def main():
     scene.render.filepath=str(out/"preview.png")
     t=time.monotonic();bpy.ops.render.render(write_still=True)
     image=out/"preview.png";assert image.stat().st_size>0
-    (out/"preview.json").write_text(json.dumps({"id":p["id"],"name":p["name"],"shot":p,"resolution":[640,360],"samples":12,"render_seconds":time.monotonic()-t,"sha256":hashlib.sha256(image.read_bytes()).hexdigest(),"layout_objects_changed":result["changed_objects"],"temporary_standins":p["standins"]},indent=2))
+    (out/"preview.json").write_text(json.dumps({"id":p["id"],"name":p["name"],"shot":p,"resolution":[640,360],"samples":12,"render_seconds":time.monotonic()-t,"sha256":hashlib.sha256(image.read_bytes()).hexdigest(),"layout_objects_changed":result["changed_objects"],"temporary_standins":p["standins"],"microphone":mic},indent=2))
 if __name__=="__main__":main()
