@@ -1,0 +1,84 @@
+name: Studio — Set editor
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'studio/layout.py'
+      - 'studio/editor.html'
+      - 'studio/layout_patch.json'
+      - '.github/workflows/studio-set-editor.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: studio-set-editor
+  cancel-in-progress: false
+jobs:
+  editor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: venue-reference-library-F
+          run-id: '49158931087'
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Install official Blender 4.2 LTS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pil libgl1 libx11-6 libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 libsm6
+          version=4.2.0
+          archive="blender-$version-linux-x64.tar.xz"
+          base=https://download.blender.org/release/Blender4.2
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 4 --retry-all-errors --max-time 300 -o "$archive" "$base/$archive"
+          curl --fail --location --retry 4 --retry-all-errors --max-time 60 -o checksums.txt "$base/blender-$version.sha256"
+          grep -F "$archive" checksums.txt | sha256sum --check
+          tar -xf "$archive"
+          echo "$RUNNER_TEMP/blender-$version-linux-x64" >> "$GITHUB_PATH"
+      - name: Verify canonical baseline and export interactive editor
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          p=Path("baseline");r=json.loads((p/"report.json").read_text())
+          assert r["pass"]=="F" and r["complete"]
+          assert hashlib.sha256((p/"club-reference-library.blend").read_bytes()).hexdigest()==r["native_blend"]["sha256"]
+          PY
+          blender -b baseline/club-reference-library.blend --python-exit-code 1 --python studio/layout.py -- export studio-output
+      - name: Apply user layout patch if present
+        run: |
+          if test -f studio/layout_patch.json; then
+            blender -b baseline/club-reference-library.blend --python-exit-code 1 --python studio/layout.py -- apply studio-output studio/layout_patch.json
+          fi
+      - name: Check editor bundle
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("studio-output")
+          c=json.loads((p/"layout.json").read_text());s=json.loads((p/"smoke-test.json").read_text())
+          assert len(c["groups"])==11 and all(len(g["members"])==48 for g in c["groups"])
+          assert s["changed_objects"]==48 and s["edited_groups"]==1
+          html=(p/"set-editor.html").read_text()
+          assert "__LAYOUT_JSON__" not in html and "pass-F:16713432063" in html
+          print("Editor catalog and reversible transform smoke test passed.")
+          PY
+          if command -v node >/dev/null; then
+            /usr/bin/python3 - <<'PY'
+          import re
+          from pathlib import Path
+          h=Path("studio-output/set-editor.html").read_text()
+          Path("/tmp/studio-editor.js").write_text(re.findall(r"<script>(.*?)</script>",h,re.S)[0])
+          PY
+            node --check /tmp/studio-editor.js
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-set-editor
+          path: studio-output/
+          retention-days: 30
+          if-no-files-found: warn
